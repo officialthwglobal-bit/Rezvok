@@ -1,0 +1,6 @@
+{
+  "name": "Rezvok Shopping Mall",
+  "description": "Independent browser-based 3D virtual shopping mall and real-world e-commerce platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
