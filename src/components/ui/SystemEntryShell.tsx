@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 import {
   Card,
@@ -24,8 +25,9 @@ export interface SystemEntryShellProps {
   readonly contextTagline: string;
   readonly statusTone: StatusTone;
   readonly notYetActiveNotice: string;
-  readonly structurePreviewTitle: string;
-  readonly structurePreviewDescription: string;
+  readonly primaryStage?: ReactNode;
+  readonly structurePreviewTitle?: string;
+  readonly structurePreviewDescription?: string;
   readonly readinessItems: readonly SystemReadinessItem[];
   readonly deferredModules: readonly string[];
 }
@@ -36,6 +38,7 @@ export function SystemEntryShell({
   contextTagline,
   statusTone,
   notYetActiveNotice,
+  primaryStage,
   structurePreviewTitle,
   structurePreviewDescription,
   readinessItems,
@@ -122,6 +125,8 @@ export function SystemEntryShell({
 
       {/* Structured System Preparation Surface */}
       <PageContainer className="py-10 sm:py-14">
+        {primaryStage ? <div className="mb-8">{primaryStage}</div> : null}
+
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-8">
             <Card as="section" surface={isDark ? 'world' : 'default'}>
@@ -210,11 +215,13 @@ export function SystemEntryShell({
               </div>
             </Card>
 
-            <EmptyState
-              title={structurePreviewTitle}
-              description={structurePreviewDescription}
-              inverted={isDark}
-            />
+            {structurePreviewTitle && structurePreviewDescription ? (
+              <EmptyState
+                title={structurePreviewTitle}
+                description={structurePreviewDescription}
+                inverted={isDark}
+              />
+            ) : null}
           </div>
 
           <aside aria-label="System Context Summary" className="lg:col-span-4">

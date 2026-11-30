@@ -82,4 +82,20 @@
       transition-duration: 0.01ms !important;
     }
   }
+
+  [data-ui-scale='compact'] {
+    font-size: 93%;
+  }
+
+  [data-ui-scale='large'] {
+    font-size: 108%;
+  }
+
+  [data-reduced-motion='reduce'] *,
+  [data-reduced-motion='reduce'] *::before,
+  [data-reduced-motion='reduce'] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

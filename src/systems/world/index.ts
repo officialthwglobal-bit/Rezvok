@@ -20,7 +20,7 @@ export const WORLD_SYSTEM_BOUNDARY: SystemBoundaryDescriptor = {
   name: 'Rezvok World',
   routeBase: '/world',
   audience: 'Shoppers & Explorers',
-  developmentStatus: 'Landing shell · 3D engine deferred',
+  developmentStatus: 'Multi-level lobby & circulation prototype active',
   scopeSummary:
     'Singleplayer-first 3D shopping mall experience with multi-floor commercial zones, interactive storefronts, and real electronics catalog browsing.',
   plannedCapabilities: [

@@ -4,9 +4,11 @@
  */
 
 export type AppRoutePath = '/' | '/world' | '/business' | '/admin';
+export type LegacyRoutePath = '/overview';
+export type SupportedRoutePath = AppRoutePath | LegacyRoutePath;
 
 export interface RouteDefinition {
-  readonly path: AppRoutePath;
+  readonly path: SupportedRoutePath;
   readonly navLabel: string;
   readonly documentTitle: string;
 }
@@ -14,13 +16,13 @@ export interface RouteDefinition {
 export const APP_ROUTES: readonly RouteDefinition[] = [
   {
     path: '/',
-    navLabel: 'Overview',
-    documentTitle: 'Rezvok Shopping Mall',
+    navLabel: 'Launcher',
+    documentTitle: 'Rezvok Shopping Mall — Game Launcher',
   },
   {
     path: '/world',
     navLabel: 'World',
-    documentTitle: 'Rezvok World — Rezvok Shopping Mall',
+    documentTitle: 'Rezvok Mega Mall — Rezvok World',
   },
   {
     path: '/business',
@@ -31,6 +33,14 @@ export const APP_ROUTES: readonly RouteDefinition[] = [
     path: '/admin',
     navLabel: 'Admin',
     documentTitle: 'Rezvok Admin Control Center — Rezvok Shopping Mall',
+  },
+] as const;
+
+export const LEGACY_ROUTES: readonly RouteDefinition[] = [
+  {
+    path: '/overview',
+    navLabel: 'Overview',
+    documentTitle: 'Platform Overview — Rezvok Shopping Mall',
   },
 ] as const;
 
@@ -69,7 +79,9 @@ export function normalizeHash(rawHash: string | undefined): string {
 
 export function matchRoute(rawPath: string): RouteDefinition | null {
   const normalized = normalizePathname(rawPath);
-  const matched = APP_ROUTES.find((route) => route.path === normalized);
+  const matched =
+    APP_ROUTES.find((route) => route.path === normalized) ??
+    LEGACY_ROUTES.find((route) => route.path === normalized);
   return matched ?? null;
 }
 
