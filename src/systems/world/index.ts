@@ -20,12 +20,12 @@ export const WORLD_SYSTEM_BOUNDARY: SystemBoundaryDescriptor = {
   name: 'Rezvok World',
   routeBase: '/world',
   audience: 'Shoppers & Explorers',
-  developmentStatus: 'Multi-level lobby & circulation prototype active',
+  developmentStatus: 'Mega Mall masterplan & streaming foundation active (L1/L2 prototype mounted)',
   scopeSummary:
-    'Singleplayer-first 3D shopping mall experience with multi-floor commercial zones, interactive storefronts, and real electronics catalog browsing.',
+    'Singleplayer-first 3D Mega Mall experience (B1 + L1–L8 spatial masterplan, multi-floor districts, zone-based streaming foundation, and future third-party merchant storefronts).',
   plannedCapabilities: [
-    'Multi-floor 3D mall navigation powered by Babylon.js',
-    'Platform-owned and third-party merchant storefronts',
-    'Real electronics product inspection and order checkout',
+    'Integrated B1 + L1–L8 Mega Mall navigation powered by Babylon.js',
+    'Zone-based streaming, LOD management, and deterministic GPU disposal',
+    'Third-party merchant storefronts and authenticated checkout',
   ],
 };

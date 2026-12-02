@@ -2,32 +2,63 @@ import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import type { Engine } from '@babylonjs/core/Engines/engine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
+import { MALL_INITIAL_CAMERA } from '../environment/index.ts';
 import {
-  buildMallLobbyEnvironment,
-  MALL_INITIAL_CAMERA,
-} from '../environment/index.ts';
+  REZVOK_MEGAMALL_MASTERPLAN,
+  type MegaMallMasterplan,
+} from '../masterplan/index.ts';
+import {
+  ANDROID_ASSET_BUDGET,
+  AssetCacheManager,
+  createStreamingPolicy,
+  DESKTOP_ASSET_BUDGET,
+  InstancingRegistry,
+  ResourceDisposalTracker,
+  ZoneStreamController,
+  type ResourceDisposalSnapshot,
+  type ZoneStreamSnapshot,
+} from '../streaming/index.ts';
+import {
+  createPhase23LobbyChunkAdapter,
+  type Phase23LobbyMountedHandle,
+} from '../streaming/BabylonChunkAdapters.ts';
 import type { WorldRuntimeSettings } from './config.ts';
 
 export interface WorldSceneMetadata {
   readonly sceneId: string;
   readonly meshCount: number;
   readonly materialCount: number;
+  readonly masterplanFloorCount: number;
+  readonly masterplanZoneCount: number;
+  readonly masterplanChunkCount: number;
 }
 
 export interface WorldSceneHandle {
   readonly scene: Scene;
   readonly camera: ArcRotateCamera;
   readonly metadata: WorldSceneMetadata;
+  readonly masterplan: MegaMallMasterplan;
   readonly isDisposed: () => boolean;
+  getStreamSnapshot: () => ZoneStreamSnapshot;
+  getDisposalSnapshot: () => ResourceDisposalSnapshot;
   applyRuntimeSettings: (settings: WorldRuntimeSettings) => void;
   resetCamera: () => void;
   dispose: () => void;
 }
 
+function detectMobileViewport(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  return window.innerWidth < 768 || /android|iphone|ipad|mobile/i.test(navigator.userAgent);
+}
+
 /**
- * Creates the Rezvok Shopping Mall Entrance, Main Lobby, and Upper Gallery
- * scene with an architectural inspection ArcRotateCamera, live runtime settings
- * support (render distance, sensitivity, quality), and deterministic disposal.
+ * Creates the Rezvok Shopping Mall World scene integrated with the Phase R2
+ * Mega Mall Masterplan (`B1` + `L1–L8`), `ZoneStreamController`,
+ * `ResourceDisposalTracker`, `InstancingRegistry`, and `AssetCacheManager`,
+ * mounting the preserved Phase 2.2/2.3 Entrance, Main Lobby & Upper Gallery
+ * prototype cleanly as the active L1 arrival core chunk.
  */
 export function createMallLobbyScene(
   engine: Engine,
@@ -35,6 +66,8 @@ export function createMallLobbyScene(
   initialSettings?: WorldRuntimeSettings,
 ): WorldSceneHandle {
   const scene = new Scene(engine);
+  const masterplan = REZVOK_MEGAMALL_MASTERPLAN;
+  const isMobile = detectMobileViewport();
 
   const initialTarget = new Vector3(
     MALL_INITIAL_CAMERA.target.x,
@@ -67,10 +100,46 @@ export function createMallLobbyScene(
   camera.panningSensibility = 0;
   camera.attachControl(canvas, true);
 
-  const environment = buildMallLobbyEnvironment(scene, {
-    fogStart: initialSettings?.fogStart,
-    fogEnd: initialSettings?.fogEnd,
-    enableShadows: initialSettings?.enableHardwareShadows,
+  // Phase R2 Streaming, Instancing, Asset Cache, and Deterministic Disposal Foundation
+  const disposalTracker = new ResourceDisposalTracker();
+  const instancingRegistry = new InstancingRegistry();
+  const assetCache = new AssetCacheManager(
+    isMobile
+      ? ANDROID_ASSET_BUDGET.maxTotalTextureCacheBytes
+      : DESKTOP_ASSET_BUDGET.maxTotalTextureCacheBytes,
+  );
+
+  const initialPolicy = createStreamingPolicy(
+    initialSettings?.graphicsQuality ?? 'high',
+    initialSettings?.renderDistance ?? 'standard',
+    isMobile,
+  );
+  const streamController = new ZoneStreamController(masterplan, initialPolicy);
+
+  const prototypeChunkId = masterplan.phase23Bridge.activePrototypeChunkId;
+  const lobbyAdapter = createPhase23LobbyChunkAdapter(
+    scene,
+    prototypeChunkId,
+    disposalTracker,
+    instancingRegistry,
+    {
+      fogStart: initialSettings?.fogStart,
+      fogEnd: initialSettings?.fogEnd,
+      enableShadows: initialSettings?.enableHardwareShadows,
+    },
+  );
+  streamController.registerAdapter(lobbyAdapter);
+
+  // Mount the active Phase 2.2/2.3 arrival lobby chunk synchronously on frame 0
+  const mountedLobby = streamController.mountCoreChunkSync(
+    prototypeChunkId,
+  ) as Phase23LobbyMountedHandle;
+
+  // Align streaming observer state to the initial inspection target
+  void streamController.updateObserver({
+    x: initialTarget.x,
+    y: initialTarget.y,
+    z: initialTarget.z,
   });
 
   let disposed = false;
@@ -99,11 +168,17 @@ export function createMallLobbyScene(
     camera.angularSensibilityY = settings.angularSensibility;
     camera.wheelDeltaPercentage = settings.wheelDeltaPercentage;
     camera.pinchPrecision = settings.pinchPrecision;
-    environment.applyEnvironmentSettings({
+    mountedLobby.applyEnvironmentSettings({
       fogStart: settings.fogStart,
       fogEnd: settings.fogEnd,
       enableShadows: settings.enableHardwareShadows,
     });
+    const nextPolicy = createStreamingPolicy(
+      settings.graphicsQuality,
+      settings.renderDistance,
+      detectMobileViewport(),
+    );
+    void streamController.updatePolicy(nextPolicy);
   };
 
   // Gentle keyboard inspection controls (WASD / Arrows orbit & zoom, R reset)
@@ -161,22 +236,30 @@ export function createMallLobbyScene(
       window.removeEventListener('keydown', handleKeyDown);
     }
     camera.detachControl();
-    environment.dispose();
+    streamController.disposeAll();
+    disposalTracker.disposeAll();
+    assetCache.disposeAll();
+    instancingRegistry.clear();
     scene.dispose();
   };
 
   return {
     scene,
     camera,
+    masterplan,
     metadata: {
-      sceneId: environment.sceneId,
-      meshCount: environment.meshCount,
-      materialCount: environment.materialCount,
+      sceneId: mountedLobby.environment.sceneId,
+      meshCount: mountedLobby.environment.meshCount,
+      materialCount: mountedLobby.environment.materialCount,
+      masterplanFloorCount: masterplan.floors.length,
+      masterplanZoneCount: masterplan.zones.length,
+      masterplanChunkCount: masterplan.chunks.length,
     },
     isDisposed: () => disposed,
+    getStreamSnapshot: () => streamController.getSnapshot(),
+    getDisposalSnapshot: () => disposalTracker.getSnapshot(),
     applyRuntimeSettings,
     resetCamera,
     dispose,
   };
 }
-

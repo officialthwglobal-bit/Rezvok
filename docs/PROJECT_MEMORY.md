@@ -76,8 +76,8 @@ Canonical detailed blueprint: `docs/ENGINEERING_BLUEPRINT_R0_R13.md` (plan only 
 | Phase | Name | Status |
 | --- | --- | --- |
 | R0 | Product & Architecture Rebaseline | **Completed & Accepted** |
-| R1 | Game Launcher | **Completed (Awaiting Owner Review)** |
-| R2 | Mega Mall Masterplan & World Foundation | Not Started (Requires Approval) |
+| R1 | Game Launcher | **Completed & Accepted** |
+| R2 | Mega Mall Masterplan & World Foundation | **Completed (Awaiting Owner Review)** |
 | R3 | Mega Mall Exterior & Arrival | Not Started (Requires Approval) |
 | R4 | Complete Mall Architecture | Not Started (Requires Approval) |
 | R5 | Retail & Environment Systems | Not Started (Requires Approval) |
@@ -94,9 +94,9 @@ Canonical detailed blueprint: `docs/ENGINEERING_BLUEPRINT_R0_R13.md` (plan only 
 The following existing codebase items predate Product Specification v2.0 and were intentionally **not** modified during Phase R0 (documentation-only). They must be addressed only in their respective authorized phases:
 1. `src/components/layout/SiteFooter.tsx` — Contains outdated Phase 1.2 Build Notice ("3D mall scenes... are not yet active") and v1.0 electronics-only copy.
 2. `src/pages/HomePage.tsx` — Transitioned off `/` during **Phase R1** (public `/` now renders the Modern Minecraft-inspired Game Launcher under `src/systems/launcher/LauncherPage.tsx`); previous `HomePage.tsx` is preserved non-destructively at `/overview`.
-3. `shared/domain/entities.ts` — Still contains v1.0 `StoreOwnershipType.PlatformOwned` (v2.0 is third-party merchants only), electronics-only `MarketplaceCategory`, single-floor `MallZone.floorId` (v2.0 zones may span multiple floors), and lacks Guest, Commission, and WorldInstance domain contracts (rebaseline scoped to **Phases R2 / R7 / R8 / R11**).
+3. `shared/domain/entities.ts` — Legacy v1.0 entity exports preserved for backward compatibility while canonical v2.0 spatial masterplan contracts (`FloorId`, `ZoneId`, `WorldDimensionSpec`, `MasterplanFloorMetadata`, `MasterplanZoneMetadata`, `WorldChunkDescriptor`) were added in `shared/domain/worldMasterplan.ts` during **Phase R2**. Commerce/store entity migration (`PlatformOwned` removal, Commission, Guest, WorldInstance) remains scoped to **Phases R7 / R8 / R11**.
 4. `backend/bindings.ts` — Does not yet include a typed Cloudflare Queues binding contract (update when backend implementation begins).
-5. `package.json` — Legacy template dependencies (`@google/genai`, `express`, `dotenv`, `motion`) remain untouched until audited and resolved in an authorized phase.
+5. `package.json` — Legacy template dependencies (`@google/genai`, `express`, `dotenv`, `motion`) remain untouched until audited and resolved in an authorized phase. Zero new dependencies were added in Phase R2.
 
 ## 7. Open Decisions Summary (`OPEN DECISION`)
 Full register maintained in `docs/ENGINEERING_BLUEPRINT_R0_R13.md`. None of the following may be invented during implementation:

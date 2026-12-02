@@ -73,18 +73,19 @@ Existing accepted code is **preserved and selectively evolved**, not discarded:
 
 ## 3. Repository Layout & TypeScript Boundary Enforcement
 
-Current repository layout (unchanged in Phase R0):
-- `src/` — Browser frontend (React `19.0.1`, TypeScript `7.0.2`, Vite `8.3.0`, Tailwind CSS `4.3.3`).
+Current repository layout (updated through Phase R2):
+- `src/` — Browser frontend (React `19.0.1`, TypeScript `7.0.2`, Vite `8.3.0`, Tailwind CSS `4.3.3`, Zustand `5.1.0`).
   - `src/design-system/` — Design tokens, identity contexts, reusable UI primitives.
-  - `src/router/` — Zero-dependency History API router with duplicate-history & external-URL guards.
-  - `src/systems/world/` — Customer 3D World boundary (`engine/` + `environment/` + `environment/floors/`, `React.lazy` split).
+  - `src/router/` — Zero-dependency History API router with duplicate-history & external-URL guards (`/`, `/world`, `/business`, `/admin`, `/overview`).
+  - `src/systems/launcher/` — Phase R1 Modern Minecraft-inspired Game Launcher on `/`.
+  - `src/systems/world/` — Customer 3D World boundary (`engine/`, `environment/`, `environment/floors/`, `masterplan/`, `streaming/`, `components/`, `React.lazy` split).
   - `src/systems/business-portal/` — Merchant Portal boundary.
   - `src/systems/admin/` — Admin Control Center boundary.
   - `src/config/` & `src/services/` — Public `VITE_*` config and backend-decoupled API client abstraction.
 - `public/_redirects` — Cloudflare Pages SPA fallback (`/* /index.html 200`).
-- `shared/` — Runtime-neutral domain entities, validation contracts, API contracts (zero DOM, React, Node, or Cloudflare runtime imports).
+- `shared/` — Runtime-neutral domain entities (`entities.ts`, `worldMasterplan.ts`), validation contracts, API contracts (zero DOM, React, Node, or Cloudflare runtime imports).
 - `backend/` — Cloudflare Workers contracts (`bindings.ts`, `interfaces/`, `migrations/`).
-- `tests/` — Deterministic unit tests (`node:test` via `tsx`; `30/30` passing as of Phase 2.3).
+- `tests/` — Deterministic unit tests (`node:test` via `tsx`).
 - `docs/` — Canonical `PROJECT_MEMORY.md`, `ARCHITECTURE.md`, and `ENGINEERING_BLUEPRINT_R0_R13.md`.
 
 ### Compile-Time Isolation
@@ -99,7 +100,7 @@ Current repository layout (unchanged in Phase R0):
 | --- | --- | --- |
 | Package Management | Bun `1.4.4` (`bun.lock`) | **Active & Verified** |
 | Frontend UI | React 19, TypeScript, Vite, Tailwind CSS v4 | **Active & Verified** |
-| Frontend State | Zustand (planned for R1 launcher/settings/HUD/cart state) | **Deferred (not installed)** |
+| Frontend State | Zustand (`^5.1.0`, installed via Bun in R1) | **Active & Verified** |
 | 3D Rendering | Babylon.js (`@babylonjs/core@^9.38.0`, tree-shakeable subpath imports) | **Active & Verified (WebGL2 via SwiftShader)** |
 | Frontend Hosting | Cloudflare Pages | **Unconfigured / Not Provisioned** |
 | Backend Runtime & API | Cloudflare Workers + Hono + Zod | **Unconfigured / Not Provisioned** (interfaces only) |

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Maximize2, Minimize2, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Layers, Maximize2, Minimize2, SlidersHorizontal } from 'lucide-react';
 import { useRouter } from '@/router/RouterProvider.tsx';
 import { LAUNCHER_COPY } from '@/systems/launcher/i18n.ts';
 import { useLauncherStore } from '@/systems/launcher/store.ts';
+import { MasterplanBlueprintPanel } from './components/MasterplanBlueprintPanel.tsx';
 import { WorldCanvas } from './engine/WorldCanvas.tsx';
 
 export function WorldEntryPage() {
@@ -14,6 +15,7 @@ export function WorldEntryPage() {
 
   const [fullscreenSupported, setFullscreenSupported] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [blueprintOpen, setBlueprintOpen] = useState(false);
 
   useEffect(() => {
     if (typeof document === 'undefined') {
@@ -33,14 +35,21 @@ export function WorldEntryPage() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.fullscreenElement) {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      if (blueprintOpen) {
+        setBlueprintOpen(false);
+        return;
+      }
+      if (!document.fullscreenElement) {
         setActiveSection('singleplayer');
         navigate('/');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navigate, setActiveSection]);
+  }, [blueprintOpen, navigate, setActiveSection]);
 
   const toggleFullscreen = async () => {
     if (typeof document === 'undefined' || !document.fullscreenEnabled) {
@@ -71,9 +80,9 @@ export function WorldEntryPage() {
             <button
               type="button"
               onClick={() => handleReturnToLauncher('home')}
-              className="inline-flex min-h-11 items-center gap-2 border border-white/15 bg-[#161d2b] px-3.5 py-2 text-xs font-medium text-[#e7ecf4] transition-colors hover:border-white/30 hover:bg-[#1f283a]"
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 border border-white/15 bg-[#161d2b] px-3.5 py-2 text-xs font-medium whitespace-nowrap text-[#e7ecf4] transition-colors hover:border-white/30 hover:bg-[#1f283a]"
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{copy.returnToLauncher}</span>
             </button>
 
@@ -88,6 +97,15 @@ export function WorldEntryPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBlueprintOpen(true)}
+              className="inline-flex min-h-11 items-center gap-2 border border-white/15 bg-[#161d2b] px-3.5 py-2 text-xs font-medium text-[#e7ecf4] transition-colors hover:border-white/30 hover:bg-[#1f283a]"
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Mall Blueprint</span>
+            </button>
+
             <button
               type="button"
               onClick={() => handleReturnToLauncher('settings')}
@@ -125,9 +143,10 @@ export function WorldEntryPage() {
         {/* Honest Environment Scope Footnote */}
         <div className="flex flex-col gap-2 border border-white/10 bg-[#101520] px-4 py-3 text-xs leading-relaxed text-[#9aa6bc] sm:flex-row sm:items-center sm:justify-between">
           <p>
-            Active environment: Mall Entrance, Main Lobby, provisional Upper Gallery prototype,
-            connected corridors, static paired escalators, and static twin-shaft elevator core.
-            Full eight-floor architecture, stores, and checkout are scheduled for later phases.
+            Masterplan foundation active (B1 + L1–L8 spatial registry &amp; streaming controller).
+            Active 3D prototype chunk: Entrance, Main Lobby, provisional Upper Gallery, connected
+            corridors, static escalators, and static elevator core. Full exterior &amp; eight-floor
+            architecture scheduled for Phases R3–R4.
           </p>
           <p className="shrink-0 font-mono text-[#c6d1e3]">
             {settings.graphicsQuality.toUpperCase()} · {Math.round(settings.renderScale * 100)}% ·{' '}
@@ -135,6 +154,10 @@ export function WorldEntryPage() {
           </p>
         </div>
       </main>
+
+      {blueprintOpen ? (
+        <MasterplanBlueprintPanel onClose={() => setBlueprintOpen(false)} />
+      ) : null}
     </div>
   );
 }

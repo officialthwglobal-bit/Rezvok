@@ -45,9 +45,17 @@ export function WorldCanvas() {
         return;
       }
       const latestRuntime = resolveWorldRuntimeSettings(useLauncherStore.getState().settings);
+      const streamSnapshot = sceneHandle.getStreamSnapshot();
+      const disposalSnapshot = sceneHandle.getDisposalSnapshot();
       canvas.dataset.sceneId = sceneHandle.metadata.sceneId;
       canvas.dataset.meshCount = String(sceneHandle.metadata.meshCount);
       canvas.dataset.materialCount = String(sceneHandle.metadata.materialCount);
+      canvas.dataset.masterplanFloors = String(sceneHandle.metadata.masterplanFloorCount);
+      canvas.dataset.masterplanZones = String(sceneHandle.metadata.masterplanZoneCount);
+      canvas.dataset.masterplanChunks = String(sceneHandle.metadata.masterplanChunkCount);
+      canvas.dataset.activeFloor = streamSnapshot.activeFloorId;
+      canvas.dataset.mountedChunks = streamSnapshot.mountedChunkIds.join(',');
+      canvas.dataset.trackedResources = String(disposalSnapshot.activeCount);
       canvas.dataset.cameraAlpha = sceneHandle.camera.alpha.toFixed(3);
       canvas.dataset.cameraBeta = sceneHandle.camera.beta.toFixed(3);
       canvas.dataset.cameraRadius = sceneHandle.camera.radius.toFixed(2);
