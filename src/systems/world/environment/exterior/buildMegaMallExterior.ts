@@ -457,16 +457,16 @@ export function buildMegaMallExterior(
   atriumRoofBrassTrim.material = champagneBrassMat;
   register(atriumRoofBrassTrim, false);
 
-  // Rear & side upper atrium lantern enclosure above the lobby ceiling so the building reads as one solid mega-structure
+  // Hollow exterior roof parapet rim above the lobby ceiling (keeps interior Grand Atrium Z > +14 open and sunlit!)
   const atriumUpperRoofBlock = CreateBox(
     'ext-atrium-upper-massing',
-    { width: atriumCrownWidthX - 1.2, height: crownHeight + 0.4, depth: wingMassingDepthZ - 2.5 },
+    { width: atriumCrownWidthX - 1.2, height: 1.4, depth: 26.0 },
     scene,
   );
   atriumUpperRoofBlock.position = new Vector3(
     0,
-    crownBaseY + (crownHeight + 0.4) / 2,
-    facadePlaneZ + 1.4 + (wingMassingDepthZ - 2.5) / 2,
+    atriumCrownTopY - 0.5,
+    facadePlaneZ + 13.0,
   );
   atriumUpperRoofBlock.material = architecturalStoneMat;
   register(atriumUpperRoofBlock, false);
@@ -512,15 +512,29 @@ export function buildMegaMallExterior(
     const sideName = side < 0 ? 'west' : 'east';
     const wingCenterX = side * (wingInnerEdgeX + wingWidthX / 2);
 
-    // Primary integrated multi-storey wing massing volume
+    // Hollow exterior south facade stone backing slab (does NOT fill interior Retail Wings Z >= +14)
     const wingCore = CreateBox(
       `ext-wing-massing-${sideName}`,
-      { width: wingWidthX, height: wingHeightY, depth: wingMassingDepthZ },
+      { width: wingWidthX, height: wingHeightY, depth: 1.4 },
       scene,
     );
-    wingCore.position = new Vector3(wingCenterX, wingHeightY / 2, facadePlaneZ + wingMassingDepthZ / 2 + 0.6);
+    wingCore.position = new Vector3(wingCenterX, wingHeightY / 2, facadePlaneZ + 1.15);
     wingCore.material = architecturalStoneMat;
     register(wingCore, false);
+
+    // Outer exterior flanking side wall enclosing the mega-mall silhouette cleanly outside playable wings
+    const wingSideWall = CreateBox(
+      `ext-wing-outer-flank-${sideName}`,
+      { width: 1.4, height: wingHeightY, depth: wingMassingDepthZ },
+      scene,
+    );
+    wingSideWall.position = new Vector3(
+      side * (wingInnerEdgeX + wingWidthX - 0.7),
+      wingHeightY / 2,
+      facadePlaneZ + wingMassingDepthZ / 2 + 0.6,
+    );
+    wingSideWall.material = architecturalStoneMat;
+    register(wingSideWall, false);
 
     // Ground-level double-height dark bronze retail plinth arcade (Y = 0..6.4m)
     const groundArcadeGlazing = CreateBox(

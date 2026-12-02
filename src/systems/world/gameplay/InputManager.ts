@@ -13,6 +13,7 @@ import type { GameplayInputFrame } from './types.ts';
 
 export interface InputManagerCallbacks {
   readonly onCycleCameraMode?: () => void;
+  readonly onInteractAction?: () => void;
   readonly onEscapeAction?: () => void;
   readonly onZoomDelta?: (deltaMeters: number) => void;
   readonly onPointerLockChange?: (locked: boolean) => void;
@@ -247,6 +248,10 @@ export class WorldInputManager {
     if (event.code === 'KeyV' && !event.repeat) {
       this.callbacks.onCycleCameraMode?.();
       return;
+    }
+
+    if (event.code === 'KeyE' && !event.repeat) {
+      this.callbacks.onInteractAction?.();
     }
 
     if (

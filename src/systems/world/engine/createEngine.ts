@@ -40,6 +40,22 @@ function detectTouchDevice(): boolean {
   );
 }
 
+export function detectSoftwareWebGL(canvas: HTMLCanvasElement): boolean {
+  try {
+    const gl =
+      canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: false }) ??
+      canvas.getContext('webgl', { failIfMajorPerformanceCaveat: false });
+    if (!gl) return false;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = dbg
+      ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '')
+      : String(gl.getParameter(gl.RENDERER) ?? '');
+    return /swiftshader|llvmpipe|software|basic render driver/i.test(renderer);
+  } catch {
+    return false;
+  }
+}
+
 export function isWebGLAvailable(canvas: HTMLCanvasElement): boolean {
   try {
     const gl =
@@ -89,10 +105,12 @@ export function createWorldEngine(
     );
   }
 
+  const isSoftwareRenderer = detectSoftwareWebGL(canvas);
   const instanceId = worldEngineTracker.register();
   let disposed = false;
   let activeScene: Scene | null = null;
   let renderLoopRunning = false;
+  let softwareTimerId: ReturnType<typeof setTimeout> | null = null;
   let currentScalingProfile: EngineScalingProfile = options.scalingProfile ?? {};
 
   const applyConservativeScaling = () => {
@@ -101,13 +119,16 @@ export function createWorldEngine(
     }
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : canvas.clientWidth;
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
-    const scalingLevel = computeHardwareScalingLevel({
+    let scalingLevel = computeHardwareScalingLevel({
       devicePixelRatio: dpr,
       viewportWidth,
       isTouchDevice: detectTouchDevice(),
       graphicsQuality: currentScalingProfile.graphicsQuality,
       renderScale: currentScalingProfile.renderScale,
     });
+    if (isSoftwareRenderer) {
+      scalingLevel = Math.max(scalingLevel, 2.25);
+    }
     engine.setHardwareScalingLevel(scalingLevel);
   };
 
@@ -128,6 +149,10 @@ export function createWorldEngine(
     if (disposed || !renderLoopRunning) {
       return;
     }
+    if (softwareTimerId !== null) {
+      clearTimeout(softwareTimerId);
+      softwareTimerId = null;
+    }
     engine.stopRenderLoop();
     renderLoopRunning = false;
   };
@@ -141,9 +166,26 @@ export function createWorldEngine(
       return;
     }
     if (renderLoopRunning) {
-      engine.stopRenderLoop();
+      stopRenderLoop();
     }
     renderLoopRunning = true;
+
+    if (isSoftwareRenderer) {
+      // Cooperative software-WebGL pacing: yields a short slice between CPU-rendered frames
+      // so DOM input, React HUD updates, and compositor paint never starve on SwiftShader.
+      const tickSoftwareFrame = () => {
+        if (disposed || !renderLoopRunning || !activeScene || activeScene.isDisposed) {
+          return;
+        }
+        engine.beginFrame();
+        activeScene.render();
+        engine.endFrame();
+        softwareTimerId = setTimeout(tickSoftwareFrame, 110);
+      };
+      softwareTimerId = setTimeout(tickSoftwareFrame, 0);
+      return;
+    }
+
     engine.runRenderLoop(() => {
       if (disposed || !activeScene || activeScene.isDisposed) {
         return;

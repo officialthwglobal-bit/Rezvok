@@ -22,6 +22,13 @@ export interface MallEnvironmentOptions {
   readonly fogStart?: number;
   readonly fogEnd?: number;
   readonly enableShadows?: boolean;
+  /** Optional scene-owned shared material palette; if supplied, caller owns disposal. */
+  readonly sharedMaterials?: MallMaterialPalette;
+  /** Optional scene-owned global daylight lights; if supplied, caller owns disposal. */
+  readonly sharedGlobalLights?: {
+    readonly hemiLight: HemisphericLight;
+    readonly sunKeyLight: DirectionalLight;
+  };
 }
 
 export interface MallEnvironmentHandle {
@@ -77,27 +84,35 @@ export function buildMallLobbyEnvironment(
   scene.imageProcessingConfiguration.contrast = 1.08;
 
   const root = new TransformNode('rezvok-mall-environment-root', scene);
-  const materials = createMallMaterialPalette(scene);
+  const ownsMaterials = !options.sharedMaterials;
+  const materials = options.sharedMaterials ?? createMallMaterialPalette(scene);
 
   // 1. Balanced architectural lighting rig (cool zenith skylight fill + warm sunlit key + localized interior accents)
-  const hemiLight = new HemisphericLight(
-    'mall-ambient-skylight',
-    new Vector3(0.15, 1, -0.2),
-    scene,
-  );
-  hemiLight.intensity = 0.85;
-  hemiLight.diffuse = new Color3(0.92, 0.95, 1.0);
-  hemiLight.groundColor = new Color3(0.46, 0.42, 0.37);
+  const ownsGlobalLights = !options.sharedGlobalLights;
+  const hemiLight =
+    options.sharedGlobalLights?.hemiLight ??
+    (() => {
+      const light = new HemisphericLight('mall-ambient-skylight', new Vector3(0.15, 1, -0.2), scene);
+      light.intensity = 0.85;
+      light.diffuse = new Color3(0.92, 0.95, 1.0);
+      light.groundColor = new Color3(0.46, 0.42, 0.37);
+      return light;
+    })();
 
-  const sunKeyLight = new DirectionalLight(
-    'mall-sun-key-light',
-    new Vector3(0.32, -0.82, 0.48).normalize(),
-    scene,
-  );
-  sunKeyLight.position = new Vector3(-16, 26, -24);
-  sunKeyLight.intensity = 1.55;
-  sunKeyLight.diffuse = new Color3(1.0, 0.96, 0.9);
-  sunKeyLight.specular = new Color3(1.0, 0.97, 0.92);
+  const sunKeyLight =
+    options.sharedGlobalLights?.sunKeyLight ??
+    (() => {
+      const light = new DirectionalLight(
+        'mall-sun-key-light',
+        new Vector3(0.32, -0.82, 0.48).normalize(),
+        scene,
+      );
+      light.position = new Vector3(-16, 26, -24);
+      light.intensity = 1.55;
+      light.diffuse = new Color3(1.0, 0.96, 0.9);
+      light.specular = new Color3(1.0, 0.97, 0.92);
+      return light;
+    })();
 
   // Warm localized architectural point lights (kept to 3 unshadowed lights for PBR shader efficiency)
   const entranceLight = new PointLight(
@@ -132,13 +147,9 @@ export function buildMallLobbyEnvironment(
   northAtriumLight.range = 28;
   northAtriumLight.diffuse = new Color3(0.95, 0.97, 1.0);
 
-  const ownedLights: readonly Light[] = [
-    hemiLight,
-    sunKeyLight,
-    entranceLight,
-    receptionLight,
-    northAtriumLight,
-  ];
+  const ownedLights: readonly Light[] = ownsGlobalLights
+    ? [hemiLight, sunKeyLight, entranceLight, receptionLight, northAtriumLight]
+    : [entranceLight, receptionLight, northAtriumLight];
 
   // 2. Build modular architectural subsystems (Phase 2.2 + Phase 2.3)
   const entrance = buildMallEntrance(scene, materials, root);
@@ -215,7 +226,9 @@ export function buildMallLobbyEnvironment(
       }
     }
     signage.dispose();
-    materials.dispose();
+    if (ownsMaterials) {
+      materials.dispose();
+    }
     root.dispose(false, false);
   };
 

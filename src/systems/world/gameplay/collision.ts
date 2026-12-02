@@ -69,10 +69,10 @@ export const PLAYABLE_WORLD_BOUNDS = {
 export const FREE_CAMERA_BOUNDS = {
   minX: -84,
   maxX: 84,
-  minY: 0.9,
-  maxY: 44,
+  minY: -4.4,
+  maxY: 44.2,
   minZ: -64,
-  maxZ: 13.4,
+  maxZ: 75.2,
 } as const;
 
 function boxFromCenter(
@@ -722,11 +722,13 @@ export function resolveCameraCollision(
     finalT = Math.max(0.18, bestT - bufferT);
   }
 
-  // Also keep third-person camera safely below the lobby ceiling when inside the lobby
+  // Keep third-person camera cleanly above the local floor deck (works on both L1..L8 and B1 underground)
   const outX = pivot.x + dx * finalT;
   const outZ = pivot.z + dz * finalT;
-  let outY = Math.max(0.45, pivot.y + dy * finalT);
+  const minCameraY = pivot.y < 0 ? pivot.y - 1.35 : 0.45;
+  let outY = Math.max(minCameraY, pivot.y + dy * finalT);
   const insideLobby =
+    outY >= 0 &&
     outZ > MALL_LOBBY_SPEC.entranceZ - 0.2 &&
     outZ < MALL_LOBBY_SPEC.northWallZ + 0.2 &&
     Math.abs(outX) < MALL_LOBBY_SPEC.lobbyWidth / 2;

@@ -73,12 +73,12 @@ Existing accepted code is **preserved and selectively evolved**, not discarded:
 
 ## 3. Repository Layout & TypeScript Boundary Enforcement
 
-Current repository layout (updated through Phase R2):
-- `src/` — Browser frontend (React `19.0.1`, TypeScript `7.0.2`, Vite `8.3.0`, Tailwind CSS `4.3.3`, Zustand `5.1.0`).
+Current repository layout (updated through Phase R4):
+- `src/` — Browser frontend (React `19.0.1`, TypeScript `7.0.2`, Vite `8.4.0`, Tailwind CSS `4.3.3`, Zustand `5.1.0`).
   - `src/design-system/` — Design tokens, identity contexts, reusable UI primitives.
   - `src/router/` — Zero-dependency History API router with duplicate-history & external-URL guards (`/`, `/world`, `/business`, `/admin`, `/overview`).
   - `src/systems/launcher/` — Phase R1 Modern Minecraft-inspired Game Launcher on `/`.
-  - `src/systems/world/` — Customer 3D World boundary (`engine/`, `environment/`, `environment/floors/`, `masterplan/`, `streaming/`, `components/`, `React.lazy` split).
+  - `src/systems/world/` — Customer 3D World boundary (`engine/`, `environment/`, `environment/floors/`, `architecture/`, `gameplay/`, `masterplan/`, `streaming/`, `components/`, `React.lazy` split; `38` registered public chunk adapters across `B1–L8` with `9` restricted BOH chunks honestly `planned-unimplemented`).
   - `src/systems/business-portal/` — Merchant Portal boundary.
   - `src/systems/admin/` — Admin Control Center boundary.
   - `src/config/` & `src/services/` — Public `VITE_*` config and backend-decoupled API client abstraction.

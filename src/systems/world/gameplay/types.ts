@@ -101,6 +101,17 @@ export interface PlayerLocationReadout {
   readonly nearestPoiStatus: PointOfInterestStatus;
 }
 
+export interface HudElevatorInteraction {
+  readonly kind: 'none' | 'call-outside' | 'inside-cabin';
+  readonly shaftId: string | null;
+  readonly shaftLabel: string | null;
+  readonly currentFloorId: FloorId | null;
+  readonly targetFloorId: FloorId | null;
+  readonly phase: 'idle' | 'doors-opening' | 'doors-open' | 'doors-closing' | 'moving' | null;
+  readonly doorOpenFactor: number;
+  readonly playerFloorId: FloorId | null;
+}
+
 export interface WorldGameplayHudSnapshot {
   readonly cameraMode: CameraMode;
   readonly thirdPersonDistance: number;
@@ -110,4 +121,9 @@ export interface WorldGameplayHudSnapshot {
   readonly pointerLocked: boolean;
   readonly position: WorldCoordinatePoint;
   readonly location: PlayerLocationReadout;
+  readonly elevator?: HudElevatorInteraction;
+  readonly activeEscalatorDirection?: 'up' | 'down' | null;
+  readonly onStaircase?: boolean;
+  readonly mountedChunkCount?: number;
+  readonly registeredChunkAdapterCount?: number;
 }

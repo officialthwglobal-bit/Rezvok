@@ -201,8 +201,13 @@ export class ZoneStreamController {
       }
     }
 
-    // Prioritize persistent-core and closest chunks while honoring maxConcurrentMountedChunks
+    // Prioritize active-floor chunks first, then persistent-core, then closest distance
     mountCandidates.sort((a, b) => {
+      const aActiveFloor = a.descriptor.floorId === observerFloor.id ? 0 : 1;
+      const bActiveFloor = b.descriptor.floorId === observerFloor.id ? 0 : 1;
+      if (aActiveFloor !== bActiveFloor) {
+        return aActiveFloor - bActiveFloor;
+      }
       if (a.descriptor.loadPriority !== b.descriptor.loadPriority) {
         return a.descriptor.loadPriority - b.descriptor.loadPriority;
       }
@@ -217,7 +222,28 @@ export class ZoneStreamController {
         continue;
       }
       if (this.getMountedCount() >= this.policy.maxConcurrentMountedChunks) {
-        break;
+        // If this candidate belongs to the observer's current floor, evict the furthest non-active-floor chunk
+        if (candidate.descriptor.floorId === observerFloor.id) {
+          let victim: InternalChunkState | null = null;
+          for (const mounted of this.chunkStates.values()) {
+            if (
+              mounted.state === 'mounted' &&
+              mounted.descriptor.floorId !== observerFloor.id &&
+              mounted.descriptor.residenceClass !== 'persistent-core'
+            ) {
+              if (!victim || mounted.distanceMeters > victim.distanceMeters) {
+                victim = mounted;
+              }
+            }
+          }
+          if (victim) {
+            this.unmountEntry(victim);
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
       }
       await this.mountEntry(candidate);
     }

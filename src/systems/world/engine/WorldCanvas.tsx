@@ -94,16 +94,25 @@ export function WorldCanvas({
       canvas.dataset.mouseSensitivity = latestRuntime.mouseSensitivity.toFixed(1);
       canvas.dataset.cameraMaxZ = String(sceneHandle.camera.maxZ);
 
-      // Phase R3 playable telemetry (updated directly on DOM without React re-renders)
+      // Phase R3/R4 playable & multi-floor vertical circulation telemetry (updated directly on DOM without React re-renders)
       canvas.dataset.cameraMode = gameplay.cameraMode;
       canvas.dataset.playerX = gameplay.position.x.toFixed(2);
       canvas.dataset.playerY = gameplay.position.y.toFixed(2);
       canvas.dataset.playerZ = gameplay.position.z.toFixed(2);
+      canvas.dataset.playerFloor = gameplay.location.floorId;
       canvas.dataset.playerLocomotion = gameplay.locomotion;
       canvas.dataset.playerGrounded = String(gameplay.grounded);
       canvas.dataset.playerInside = String(gameplay.location.isInsideMall);
       canvas.dataset.playerArea = gameplay.location.areaName;
       canvas.dataset.pointerLocked = String(gameplay.pointerLocked);
+      canvas.dataset.elevatorKind = gameplay.elevator?.kind ?? 'none';
+      canvas.dataset.elevatorShaft = gameplay.elevator?.shaftId ?? '';
+      canvas.dataset.elevatorState = gameplay.elevator?.phase ?? 'idle';
+      canvas.dataset.elevatorFloor = gameplay.elevator?.currentFloorId ?? '';
+      canvas.dataset.onEscalator = gameplay.activeEscalatorDirection ?? 'none';
+      canvas.dataset.onStaircase = String(Boolean(gameplay.onStaircase));
+      canvas.dataset.mountedChunkCount = String(streamSnapshot.mountedChunkIds.length);
+      canvas.dataset.registeredChunkAdapters = String(streamSnapshot.registeredAdapterCount);
       canvas.dataset.cameraPosX = sceneHandle.camera.position.x.toFixed(2);
       canvas.dataset.cameraPosY = sceneHandle.camera.position.y.toFixed(2);
       canvas.dataset.cameraPosZ = sceneHandle.camera.position.z.toFixed(2);

@@ -420,7 +420,7 @@ export function resolveFloorAtElevation(
   }
   for (const floor of floors) {
     const topY = floor.elevationY + floor.floorToFloorHeight;
-    if (worldY >= floor.elevationY - 0.001 && worldY < topY) {
+    if (worldY >= floor.elevationY - 0.001 && worldY < topY - 0.001) {
       return floor;
     }
   }

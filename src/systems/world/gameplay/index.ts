@@ -15,9 +15,13 @@ export {
 export { WorldInputManager, type InputManagerCallbacks } from './InputManager.ts';
 export {
   buildFloorNavigationDirectory,
+  buildMegaMallFloorDirectory,
   REZVOK_MALL_POIS,
+  REZVOK_MEGAMALL_R4_POIS,
+  resolveMegaMallLocation,
   resolvePlayerLocation,
   type FloorNavigationEntry,
+  type MegaMallFloorDirectoryEntry,
 } from './navigation.ts';
 export { createPlayerCharacter, type PlayerCharacterHandle } from './PlayerCharacter.ts';
 export {
@@ -27,6 +31,7 @@ export {
   type CameraRigSettings,
   type CharacterLocomotionAnim,
   type GameplayInputFrame,
+  type HudElevatorInteraction,
   type MallPointOfInterest,
   type PlayerLocationReadout,
   type PlayerPhysicsState,

@@ -37,13 +37,13 @@ export function createStreamingPolicy(
 
   const maxConcurrentMountedChunks = isMobileProfile
     ? graphicsQuality === 'low'
-      ? 5
-      : 7
+      ? 9
+      : 11
     : graphicsQuality === 'low'
-      ? 6
+      ? 10
       : graphicsQuality === 'high'
-        ? 12
-        : 9;
+        ? 14
+        : 12;
 
   const verticalFloorWindow =
     graphicsQuality === 'low' || isMobileProfile

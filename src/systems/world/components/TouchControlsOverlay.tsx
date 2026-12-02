@@ -6,6 +6,8 @@ interface TouchControlsOverlayProps {
   readonly inputManager: WorldInputManager | null;
   readonly cameraMode: CameraMode;
   readonly onCycleCameraMode: () => void;
+  readonly canInteractElevator?: boolean;
+  readonly onInteractElevator?: () => void;
   readonly disabled: boolean;
 }
 
@@ -27,6 +29,8 @@ export function TouchControlsOverlay({
   inputManager,
   cameraMode,
   onCycleCameraMode,
+  canInteractElevator = false,
+  onInteractElevator,
   disabled,
 }: TouchControlsOverlayProps) {
   const joystickBaseRef = useRef<HTMLDivElement | null>(null);
@@ -292,7 +296,7 @@ export function TouchControlsOverlay({
         </div>
       </div>
 
-      {/* Bottom-Right Tactile Action Cluster: Run Toggle, Camera Switch, Jump */}
+      {/* Bottom-Right Tactile Action Cluster: Run Toggle, Camera Switch, Call Lift, Jump */}
       <div
         className="pointer-events-auto absolute right-5 bottom-5 z-20 flex flex-col items-end gap-2.5"
         style={{
@@ -301,6 +305,18 @@ export function TouchControlsOverlay({
           touchAction: 'none',
         }}
       >
+        {canInteractElevator && onInteractElevator ? (
+          <button
+            type="button"
+            data-testid="touch-interact-btn"
+            aria-label="Call Elevator"
+            onClick={onInteractElevator}
+            className="inline-flex h-12 items-center justify-center border-2 border-[#7ee2b4] bg-[#256c4f] px-4 text-xs font-bold tracking-wider text-white active:bg-[#2f8663]"
+          >
+            CALL LIFT
+          </button>
+        ) : null}
+
         <div className="flex items-center gap-2">
           <button
             type="button"

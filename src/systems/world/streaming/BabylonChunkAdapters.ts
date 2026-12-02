@@ -4,7 +4,14 @@
  * ZoneStreamController and ResourceDisposalTracker.
  */
 
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
+import type { WorldChunkDescriptor } from '../../../../shared/domain/worldMasterplan.ts';
+import {
+  buildFloorZoneChunkMesh,
+  type MegaMallArchitectureSpec,
+  type MegaMallMaterialPalette,
+} from '../architecture/index.ts';
 import {
   buildMallLobbyEnvironment,
   type MallEnvironmentHandle,
@@ -31,6 +38,7 @@ export function createPhase23LobbyChunkAdapter(
   disposalTracker: ResourceDisposalTracker,
   instancingRegistry: InstancingRegistry,
   initialOptions: MallEnvironmentOptions = {},
+  onMount?: (handle: Phase23LobbyMountedHandle) => void,
 ): WorldChunkAdapter & {
   mount: () => Phase23LobbyMountedHandle;
 } {
@@ -107,7 +115,7 @@ export function createPhase23LobbyChunkAdapter(
         disposalTracker.disposeOwner(chunkId);
       };
 
-      return {
+      const handle: Phase23LobbyMountedHandle = {
         chunkId,
         environment,
         metrics: {
@@ -126,6 +134,89 @@ export function createPhase23LobbyChunkAdapter(
         setVisible,
         dispose,
       };
+      onMount?.(handle);
+      return handle;
     },
   };
 }
+
+/**
+ * Creates a real Babylon.js streaming `WorldChunkAdapter` for any public
+ * multi-floor `(floorId, zoneId)` chunk across `B1`–`L8` (Phase R4), fully
+ * tracked by `ResourceDisposalTracker` and `InstancingRegistry`.
+ */
+export function createMegaMallFloorChunkAdapter(
+  scene: Scene,
+  descriptor: WorldChunkDescriptor,
+  materials: MegaMallMaterialPalette,
+  archSpec: MegaMallArchitectureSpec,
+  parent: TransformNode,
+  disposalTracker: ResourceDisposalTracker,
+  instancingRegistry: InstancingRegistry,
+): WorldChunkAdapter {
+  const { chunkId } = descriptor;
+
+  return {
+    chunkId,
+    mount(): MountedChunkHandle {
+      const built = buildFloorZoneChunkMesh(scene, descriptor, materials, archSpec, parent);
+
+      if (built.instancedCount > 0) {
+        instancingRegistry.recordInstances(built.instanceKey, built.instancedCount);
+      }
+
+      let disposed = false;
+
+      disposalTracker.register(
+        chunkId,
+        'transform-node',
+        `rezvok-r4-chunk-${chunkId}`,
+        {
+          dispose: () => {
+            built.dispose();
+          },
+        },
+        built.meshCount * 1536 + built.textureCount * 8192,
+      );
+
+      const setVisible = (visible: boolean) => {
+        if (disposed || scene.isDisposed || built.root.isDisposed()) {
+          return;
+        }
+        built.root.setEnabled(visible);
+      };
+
+      const setLod = (tier: LodTier) => {
+        if (disposed || scene.isDisposed || built.root.isDisposed()) {
+          return;
+        }
+        built.root.setEnabled(tier !== 'culled');
+      };
+
+      const dispose = () => {
+        if (disposed) {
+          return;
+        }
+        disposed = true;
+        if (built.instancedCount > 0) {
+          instancingRegistry.releaseInstances(built.instanceKey, built.instancedCount);
+        }
+        disposalTracker.disposeOwner(chunkId);
+      };
+
+      return {
+        chunkId,
+        metrics: {
+          meshCount: built.meshCount,
+          materialCount: 0, // Reuses shared scene-level MegaMallMaterialPalette
+          instancedCount: built.instancedCount,
+          textureCount: built.textureCount,
+        },
+        setLod,
+        setVisible,
+        dispose,
+      };
+    },
+  };
+}
+

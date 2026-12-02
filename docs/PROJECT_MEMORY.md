@@ -79,8 +79,8 @@ Canonical detailed blueprint: `docs/ENGINEERING_BLUEPRINT_R0_R13.md` (plan only 
 | R1 | Game Launcher | **Completed & Accepted** |
 | R2 | Mega Mall Masterplan & World Foundation | **Completed (Audited)** |
 | R2.1 | Compatibility & Lifecycle Remediation | **Completed & Accepted** |
-| R3 | Playable Mega Mall Foundation & Exterior | **Completed (Awaiting Owner Review)** |
-| R4 | Complete Mall Architecture | Not Started (Requires Approval) |
+| R3 | Playable Mega Mall Foundation & Exterior | **Completed & Accepted** |
+| R4 | Complete Multi-Floor Mega Mall Architecture | **Completed (Awaiting Owner Review)** |
 | R5 | Retail & Environment Systems | Not Started (Requires Approval) |
 | R6 | Player & Game Systems | Not Started (Requires Approval) |
 | R7 | Business Portal & Store Designer | Not Started (Requires Approval) |
@@ -90,6 +90,12 @@ Canonical detailed blueprint: `docs/ENGINEERING_BLUEPRINT_R0_R13.md` (plan only 
 | R11 | Multiplayer Instances | Not Started (Requires Approval) |
 | R12 | NPC & Advanced Experiences | Not Started (Requires Approval) |
 | R13 | Production & Release | Not Started (Requires Approval) |
+
+### Phase R4 Architectural Delivery & Verification Notes (Provisional Dimensions Retained)
+- **9-Level Integrated Architecture (`B1`–`L8`):** Built modular multi-floor architecture under `src/systems/world/architecture/` (`megaMallLayoutSpec.ts`, `buildMegaMallMaterials.ts`, `buildFloorChunkMesh.ts`, `ElevatorSystem.ts`, `EscalatorSystem.ts`, `StaircaseSystem.ts`, `multiFloorCollision.ts`) aligned to canonical provisional datums (`B1 -5.2m`, `L1 0.0m`, `L2 +6.2m`, `L3 +11.4m`, `L4 +16.6m`, `L5 +21.8m`, `L6 +27.0m`, `L7 +32.2m`, `L8 +37.8m`, skylight crown `44.6m`). All dimensions remain explicitly `isProvisional: true, ownerApproved: false`, and the preserved Phase 2.3 `+4.8m` lobby gallery remains distinct from canonical `L2 (+6.2m)`.
+- **Seamless Entry & Operational Vertical Circulation:** Opened the Lobby Grand Concourse Portal (`Z = +14.0, X ∈ [-5.1, +5.1]`, preserved across chunk remounts via `onMount`) connecting Exterior → Lobby → `L1` Grand Atrium → all 9 floors via 2 panoramic passenger elevators (`elev-atrium-sw`, `elev-atrium-ne`, serving `B1–L8`), 16 paired animated UP/DOWN escalators (`B1–L8`), and 1 continuous walkable East Atrium dog-leg staircase core (`B1–L8`), plus the `L5` Cross-Atrium Sky-Bridge and `L8` vaulted skylight canopy.
+- **Modular Streaming & Scene-Level Ownership:** Registered 38 real Babylon chunk adapters (`chunk-l1-grand-arrival` + 37 public `B1–L8` floor-zone chunks) in `ZoneStreamController` with 9 restricted Back-of-House chunks honestly kept `planned-unimplemented`. Global daylight (`hemiLight`, `sunKeyLight`, `playerFillLight`) and shared base PBR materials are scene-owned in `createScene.ts` so upper floors (`L4–L8`) remain brightly sunlit when `chunk-l1-grand-arrival` streams out, with deterministic disposal via `ResourceDisposalTracker`.
+- **Verified Automated & Browser Baseline (Honest Limitations):** `bun run typecheck` (`0` errors), `bun run lint` (`0` errors), `bun run test` (`69/69` passing across Phases `0.1–R4`), and `bun run build` passing; zero new npm packages added. Live browser verification ran in **headless Chromium with SwiftShader software WebGL2** (`1440×900` desktop, `390×844` mobile portrait, `844×390` mobile landscape; `0` console/page errors) covering Exterior→Lobby→Atrium, SW Elevator (`L1→B1→L2→L5→L8→L1`), UP Escalator (`L1→L2`), Dog-Leg Staircase (`L2→L3`), `L5` Sky-Bridge, `L8` Crown Overlook, Mall Directory, Launcher round-trip (`activeEngines === 1`), Touch Controls, and preserved routes (`/overview`, `/business`, `/admin`). **No physical Android device testing or hardware GPU FPS benchmarks have been performed.**
 
 ## 6. Development Queue & v1.0 → v2.0 Code Reconciliation Backlog
 The following existing codebase items predate Product Specification v2.0 and were intentionally **not** modified during Phase R0 (documentation-only). They must be addressed only in their respective authorized phases:

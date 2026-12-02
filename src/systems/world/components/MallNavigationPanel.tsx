@@ -1,7 +1,7 @@
 import { Compass, MapPin, X } from 'lucide-react';
 import {
-  buildFloorNavigationDirectory,
-  REZVOK_MALL_POIS,
+  buildMegaMallFloorDirectory,
+  REZVOK_MEGAMALL_R4_POIS,
   type PointOfInterestStatus,
   type WorldGameplayHudSnapshot,
 } from '../gameplay/index.ts';
@@ -11,7 +11,7 @@ interface MallNavigationPanelProps {
   readonly onClose: () => void;
 }
 
-const FLOOR_DIRECTORY = buildFloorNavigationDirectory();
+const FLOOR_DIRECTORY = buildMegaMallFloorDirectory();
 
 function statusBadge(status: PointOfInterestStatus): { label: string; className: string } {
   switch (status) {
@@ -27,7 +27,7 @@ function statusBadge(status: PointOfInterestStatus): { label: string; className:
       };
     case 'planned-phase-r4':
       return {
-        label: 'Planned (Phase R4)',
+        label: 'Planned',
         className: 'border-white/15 bg-[#1a2232] text-[#9eb0c9]',
       };
   }
@@ -76,9 +76,10 @@ export function MallNavigationPanel({ snapshot, onClose }: MallNavigationPanelPr
               Wayfinding Points of Interest
             </h3>
             <div className="space-y-2">
-              {REZVOK_MALL_POIS.map((poi) => {
+              {REZVOK_MEGAMALL_R4_POIS.map((poi) => {
                 const dist = Math.hypot(
                   poi.position.x - snapshot.position.x,
+                  poi.position.y - snapshot.position.y,
                   poi.position.z - snapshot.position.z,
                 );
                 const badge = statusBadge(poi.status);
@@ -115,7 +116,7 @@ export function MallNavigationPanel({ snapshot, onClose }: MallNavigationPanelPr
             </div>
           </section>
 
-          {/* Masterplan Floor Directory (B1–L8) */}
+          {/* Multi-Floor Directory (B1–L8 Walkable Now) */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold tracking-wider text-[#d3b277] uppercase">
               Mega Mall Levels (B1 – L8)
@@ -144,10 +145,8 @@ export function MallNavigationPanel({ snapshot, onClose }: MallNavigationPanelPr
                         <p className="truncate text-xs font-semibold text-white">
                           {floor.displayName}
                         </p>
-                        <p className="truncate text-[11px] text-[#94a3bc]">
-                          {floor.status === 'playable-entrance-lobby'
-                            ? 'Playable Entrance & Main Lobby Core'
-                            : 'Planned — Phase R4'}
+                        <p className="truncate text-[11px] text-[#8be4b8]">
+                          Walkable Now · {floor.accessRoutes}
                         </p>
                       </div>
                     </div>
@@ -162,8 +161,10 @@ export function MallNavigationPanel({ snapshot, onClose }: MallNavigationPanelPr
               })}
             </div>
             <p className="border border-white/10 bg-[#121824] p-3 text-[11px] leading-relaxed text-[#8d9cb4]">
-              Provisional masterplan elevation datums (pending owner approval). Full multi-floor
-              B1–L8 walkable interiors and active vertical transport are planned for Phase R4.
+              Provisional masterplan elevation datums (pending owner approval). Public areas across
+              all 9 levels (B1–L8) are walkable via operational Elevators, Escalators, and the East
+              Staircase. Back-of-House logistics corridors remain restricted, and merchant store
+              interiors &amp; shopping commerce are planned for Phase R5+.
             </p>
           </section>
         </div>
@@ -171,3 +172,4 @@ export function MallNavigationPanel({ snapshot, onClose }: MallNavigationPanelPr
     </div>
   );
 }
+

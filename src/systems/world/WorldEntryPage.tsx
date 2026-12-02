@@ -8,10 +8,11 @@ import { WorldHudOverlay } from './components/WorldHudOverlay.tsx';
 import { WorldPauseMenu } from './components/WorldPauseMenu.tsx';
 import type { WorldSceneHandle } from './engine/createScene.ts';
 import { WorldCanvas } from './engine/WorldCanvas.tsx';
+import type { FloorId } from '../../../shared/domain/worldMasterplan.ts';
 import {
   createInitialPlayerState,
   DEFAULT_CAMERA_RIG_SETTINGS,
-  resolvePlayerLocation,
+  resolveMegaMallLocation,
   type CameraMode,
   type WorldGameplayHudSnapshot,
 } from './gameplay/index.ts';
@@ -36,7 +37,7 @@ function createDefaultHudSnapshot(): WorldGameplayHudSnapshot {
     grounded: spawn.grounded,
     pointerLocked: false,
     position: { x: spawn.x, y: spawn.y, z: spawn.z },
-    location: resolvePlayerLocation({ x: spawn.x, y: spawn.y, z: spawn.z }),
+    location: resolveMegaMallLocation({ x: spawn.x, y: spawn.y, z: spawn.z }),
   };
 }
 
@@ -97,6 +98,24 @@ export function WorldEntryPage() {
     sceneHandle?.cycleCameraMode();
   }, [sceneHandle]);
 
+  const handleCallElevator = useCallback(
+    (shaftId: string, floorId?: FloorId) => {
+      sceneHandle?.callElevator(shaftId, floorId);
+    },
+    [sceneHandle],
+  );
+
+  const handleSelectElevatorFloor = useCallback(
+    (shaftId: string, floorId: FloorId) => {
+      sceneHandle?.selectElevatorFloor(shaftId, floorId);
+    },
+    [sceneHandle],
+  );
+
+  const handleInteractNearestElevator = useCallback(() => {
+    sceneHandle?.interactNearestElevator();
+  }, [sceneHandle]);
+
   const handleReturnToLauncher = useCallback(() => {
     setActiveSection('singleplayer');
     navigate('/');
@@ -125,6 +144,8 @@ export function WorldEntryPage() {
           inputManager={sceneHandle?.inputManager ?? null}
           cameraMode={hudSnapshot.cameraMode}
           onCycleCameraMode={handleCycleCameraMode}
+          canInteractElevator={hudSnapshot.elevator?.kind === 'call-outside'}
+          onInteractElevator={handleInteractNearestElevator}
           disabled={isSimulationPaused}
         />
       ) : null}
@@ -135,6 +156,8 @@ export function WorldEntryPage() {
         isTouchMode={touchControlsEnabled}
         isPaused={isSimulationPaused}
         onSelectCameraMode={handleSelectCameraMode}
+        onCallElevator={handleCallElevator}
+        onSelectElevatorFloor={handleSelectElevatorFloor}
         onOpenDirectory={() => {
           setPauseMenuOpen(false);
           setDirectoryOpen(true);
