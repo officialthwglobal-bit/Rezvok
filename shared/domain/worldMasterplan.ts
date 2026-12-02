@@ -23,6 +23,30 @@ export const CANONICAL_FLOOR_IDS: readonly FloorId[] = [
   'L8',
 ] as const;
 
+/**
+ * Contiguous vertical rank table for floor-distance math (prevents the B1=-1 / L1=1 gap).
+ * Preserves public FloorId values and world elevations unchanged.
+ */
+export const CANONICAL_FLOOR_RANK: Readonly<Record<FloorId, number>> = {
+  B1: 0,
+  L1: 1,
+  L2: 2,
+  L3: 3,
+  L4: 4,
+  L5: 5,
+  L6: 6,
+  L7: 7,
+  L8: 8,
+} as const;
+
+/**
+ * Returns the exact contiguous floor separation between two canonical floors
+ * (e.g. B1 <-> L1 = 1, L1 <-> L2 = 1, B1 <-> L2 = 2, L1 <-> L8 = 7).
+ */
+export function computeFloorDistance(floorA: FloorId, floorB: FloorId): number {
+  return Math.abs(CANONICAL_FLOOR_RANK[floorA] - CANONICAL_FLOOR_RANK[floorB]);
+}
+
 export type ZoneId =
   | 'grand-arrival'
   | 'central-grand-atrium'

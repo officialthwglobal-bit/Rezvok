@@ -19,6 +19,7 @@ import {
   type WorldDimensionSpec,
   type ZoneId,
 } from '../../../../shared/domain/worldMasterplan.ts';
+import { MALL_LOBBY_SPEC } from '../environment/config.ts';
 import { getFloorById } from './floors.ts';
 
 function computeVerticalSpan(
@@ -395,6 +396,12 @@ export function buildWorldChunkCatalog(
             ? 'on-demand-interior'
             : 'streamed-zone';
 
+      const defaultChunkMaxY = floor.elevationY + floor.floorToFloorHeight;
+      // Preserve legacy Phase 2.2/2.3 lobby ceiling & elevator crown (Y = 9.6m) inside chunk-l1-grand-arrival bounds
+      const chunkMaxY = isActiveLobbyPrototype
+        ? Math.max(defaultChunkMaxY, MALL_LOBBY_SPEC.ceilingHeight)
+        : defaultChunkMaxY;
+
       chunks.push({
         chunkId,
         label: `${floor.shortLabel} · ${zone.name}`,
@@ -404,7 +411,7 @@ export function buildWorldChunkCatalog(
           minX: zone.bounds.minX,
           maxX: zone.bounds.maxX,
           minY: floor.elevationY,
-          maxY: Number((floor.elevationY + floor.floorToFloorHeight).toFixed(3)),
+          maxY: Number(chunkMaxY.toFixed(3)),
           minZ: zone.bounds.minZ,
           maxZ: zone.bounds.maxZ,
         },

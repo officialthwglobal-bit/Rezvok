@@ -46,9 +46,18 @@ export interface TrackedResourceEntry {
   readonly disposed: boolean;
 }
 
+export interface DisposalFailureRecord {
+  readonly resourceId: string;
+  readonly ownerId: string;
+  readonly kind: DisposableResourceKind;
+  readonly label: string;
+  readonly errorMessage: string;
+}
+
 export interface ResourceDisposalSnapshot {
   readonly activeCount: number;
   readonly disposedCount: number;
+  readonly failureCount: number;
   readonly activeByKind: Readonly<Record<DisposableResourceKind, number>>;
   readonly estimatedActiveBytes: number;
 }
@@ -74,6 +83,7 @@ export interface MountedChunkMetrics {
   readonly meshCount: number;
   readonly materialCount: number;
   readonly instancedCount: number;
+  readonly instanceBreakdown?: Readonly<Record<string, number>>;
   readonly textureCount: number;
 }
 
@@ -87,7 +97,10 @@ export interface MountedChunkHandle {
 
 export interface WorldChunkAdapter {
   readonly chunkId: string;
-  mount: (descriptor: WorldChunkDescriptor) => Promise<MountedChunkHandle> | MountedChunkHandle;
+  mount: (
+    descriptor: WorldChunkDescriptor,
+    signal?: AbortSignal,
+  ) => Promise<MountedChunkHandle> | MountedChunkHandle;
 }
 
 export interface ChunkRuntimeStatus {

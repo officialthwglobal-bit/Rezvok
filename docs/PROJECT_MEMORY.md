@@ -77,8 +77,9 @@ Canonical detailed blueprint: `docs/ENGINEERING_BLUEPRINT_R0_R13.md` (plan only 
 | --- | --- | --- |
 | R0 | Product & Architecture Rebaseline | **Completed & Accepted** |
 | R1 | Game Launcher | **Completed & Accepted** |
-| R2 | Mega Mall Masterplan & World Foundation | **Completed (Awaiting Owner Review)** |
-| R3 | Mega Mall Exterior & Arrival | Not Started (Requires Approval) |
+| R2 | Mega Mall Masterplan & World Foundation | **Completed (Audited)** |
+| R2.1 | Compatibility & Lifecycle Remediation | **Completed & Accepted** |
+| R3 | Playable Mega Mall Foundation & Exterior | **Completed (Awaiting Owner Review)** |
 | R4 | Complete Mall Architecture | Not Started (Requires Approval) |
 | R5 | Retail & Environment Systems | Not Started (Requires Approval) |
 | R6 | Player & Game Systems | Not Started (Requires Approval) |

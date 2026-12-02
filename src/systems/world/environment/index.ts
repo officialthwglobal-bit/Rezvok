@@ -16,3 +16,8 @@ export { buildMallEntrance, type MallSectionResult } from './MallEntrance.ts';
 export { buildMallSignage, type MallSignageResult } from './MallSignage.ts';
 export { createMallMaterialPalette, type MallMaterialPalette } from './materials.ts';
 export * from './floors/index.ts';
+export {
+  buildMegaMallExterior,
+  type MegaMallExteriorHandle,
+} from './exterior/buildMegaMallExterior.ts';
+export { MEGA_MALL_EXTERIOR_SPEC } from './exterior/exteriorConfig.ts';

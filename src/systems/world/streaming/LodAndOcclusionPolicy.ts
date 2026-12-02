@@ -8,6 +8,7 @@
 
 import type { GraphicsQuality, RenderDistancePreset } from '../../launcher/types.ts';
 import {
+  computeFloorDistance,
   distancePointToBounds,
   type FloorId,
   type MasterplanFloorMetadata,
@@ -110,7 +111,7 @@ export function evaluateChunkVisibility(
   const distanceMeters = Number(
     distancePointToBounds(observerPosition, chunk.bounds).toFixed(2),
   );
-  const floorDelta = Math.abs(chunkFloor.levelIndex - observerFloor.levelIndex);
+  const floorDelta = computeFloorDistance(chunkFloor.id, observerFloor.id);
   const baseLod = computeLodTier(distanceMeters, policy);
 
   if (chunk.residenceClass === 'persistent-core' && floorDelta <= 1) {
@@ -204,7 +205,14 @@ export const INSTANCED_ARCHITECTURE_STANDARDS: readonly InstancedModuleSpec[] = 
   },
   {
     moduleKey: 'arch-escalator-step-tread',
-    description: 'Metallic escalator steps (already instanced in Phase 2.3 EscalatorStructure)',
+    description: 'Metallic escalator step treads (already instanced in Phase 2.3 EscalatorStructure)',
+    targetFloors: 'all',
+    maxInstancesPerChunk: 120,
+    usesThinInstances: false,
+  },
+  {
+    moduleKey: 'arch-escalator-step-riser',
+    description: 'Dark-bronze vertical escalator step risers (already instanced in Phase 2.3 EscalatorStructure)',
     targetFloors: 'all',
     maxInstancesPerChunk: 120,
     usesThinInstances: false,

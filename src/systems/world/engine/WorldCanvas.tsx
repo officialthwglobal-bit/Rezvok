@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
-import { Button, ErrorState } from '@/design-system/index.ts';
+import { ErrorState } from '@/design-system/index.ts';
 import { useLauncherStore } from '@/systems/launcher/store.ts';
+import type { WorldGameplayHudSnapshot } from '../gameplay/index.ts';
 import {
   resolveWorldRuntimeSettings,
   WorldEngineInitError,
@@ -15,18 +15,44 @@ type EngineViewState =
   | { readonly status: 'ready' }
   | { readonly status: 'error'; readonly code: string; readonly message: string };
 
+export interface WorldCanvasProps {
+  readonly paused: boolean;
+  readonly onHudUpdate: (snapshot: WorldGameplayHudSnapshot) => void;
+  readonly onRequestPauseToggle: () => void;
+  readonly onSceneReady: (handle: WorldSceneHandle | null) => void;
+}
+
 /**
- * Isolated React canvas host for Rezvok World's Babylon.js engine.
+ * Isolated full-viewport React canvas host for Rezvok World's playable
+ * Babylon.js engine (Phase R3).
+ *
  * StrictMode-safe: always disposes previous scene & engine instances on cleanup,
- * applies live Graphics/Controls settings without tearing down the engine,
- * and never triggers React re-renders inside the Babylon render loop.
+ * applies live Graphics/Controls settings and GuestPlayerProfile appearance
+ * without tearing down the engine, and never triggers 60Hz React re-renders.
  */
-export function WorldCanvas() {
+export function WorldCanvas({
+  paused,
+  onHudUpdate,
+  onRequestPauseToggle,
+  onSceneReady,
+}: WorldCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineHandleRef = useRef<WorldEngineHandle | null>(null);
   const sceneHandleRef = useRef<WorldSceneHandle | null>(null);
+
   const settings = useLauncherStore((state) => state.settings);
+  const profile = useLauncherStore((state) => state.profile);
+
   const initialSettingsRef = useRef(settings);
+  const initialProfileRef = useRef(profile);
+  const onHudUpdateRef = useRef(onHudUpdate);
+  const onRequestPauseToggleRef = useRef(onRequestPauseToggle);
+  const onSceneReadyRef = useRef(onSceneReady);
+
+  onHudUpdateRef.current = onHudUpdate;
+  onRequestPauseToggleRef.current = onRequestPauseToggle;
+  onSceneReadyRef.current = onSceneReady;
+
   const [viewState, setViewState] = useState<EngineViewState>({ status: 'initializing' });
 
   useEffect(() => {
@@ -40,31 +66,47 @@ export function WorldCanvas() {
 
     const runtime = resolveWorldRuntimeSettings(initialSettingsRef.current);
 
-    const syncTelemetry = () => {
+    const writeTelemetry = (snapshot?: WorldGameplayHudSnapshot) => {
       if (!sceneHandle || sceneHandle.isDisposed()) {
         return;
       }
       const latestRuntime = resolveWorldRuntimeSettings(useLauncherStore.getState().settings);
       const streamSnapshot = sceneHandle.getStreamSnapshot();
       const disposalSnapshot = sceneHandle.getDisposalSnapshot();
+      const gameplay = snapshot ?? sceneHandle.getGameplaySnapshot();
+
       canvas.dataset.sceneId = sceneHandle.metadata.sceneId;
       canvas.dataset.meshCount = String(sceneHandle.metadata.meshCount);
       canvas.dataset.materialCount = String(sceneHandle.metadata.materialCount);
+      canvas.dataset.exteriorInstancedMeshes = String(
+        sceneHandle.metadata.exteriorInstancedMeshes,
+      );
       canvas.dataset.masterplanFloors = String(sceneHandle.metadata.masterplanFloorCount);
       canvas.dataset.masterplanZones = String(sceneHandle.metadata.masterplanZoneCount);
       canvas.dataset.masterplanChunks = String(sceneHandle.metadata.masterplanChunkCount);
       canvas.dataset.activeFloor = streamSnapshot.activeFloorId;
       canvas.dataset.mountedChunks = streamSnapshot.mountedChunkIds.join(',');
       canvas.dataset.trackedResources = String(disposalSnapshot.activeCount);
-      canvas.dataset.cameraAlpha = sceneHandle.camera.alpha.toFixed(3);
-      canvas.dataset.cameraBeta = sceneHandle.camera.beta.toFixed(3);
-      canvas.dataset.cameraRadius = sceneHandle.camera.radius.toFixed(2);
       canvas.dataset.activeEngines = String(worldEngineTracker.getSnapshot().activeInstances);
       canvas.dataset.graphicsQuality = latestRuntime.graphicsQuality;
       canvas.dataset.renderDistance = latestRuntime.renderDistance;
       canvas.dataset.renderScale = String(latestRuntime.renderScale);
       canvas.dataset.mouseSensitivity = latestRuntime.mouseSensitivity.toFixed(1);
       canvas.dataset.cameraMaxZ = String(sceneHandle.camera.maxZ);
+
+      // Phase R3 playable telemetry (updated directly on DOM without React re-renders)
+      canvas.dataset.cameraMode = gameplay.cameraMode;
+      canvas.dataset.playerX = gameplay.position.x.toFixed(2);
+      canvas.dataset.playerY = gameplay.position.y.toFixed(2);
+      canvas.dataset.playerZ = gameplay.position.z.toFixed(2);
+      canvas.dataset.playerLocomotion = gameplay.locomotion;
+      canvas.dataset.playerGrounded = String(gameplay.grounded);
+      canvas.dataset.playerInside = String(gameplay.location.isInsideMall);
+      canvas.dataset.playerArea = gameplay.location.areaName;
+      canvas.dataset.pointerLocked = String(gameplay.pointerLocked);
+      canvas.dataset.cameraPosX = sceneHandle.camera.position.x.toFixed(2);
+      canvas.dataset.cameraPosY = sceneHandle.camera.position.y.toFixed(2);
+      canvas.dataset.cameraPosZ = sceneHandle.camera.position.z.toFixed(2);
     };
 
     try {
@@ -87,19 +129,31 @@ export function WorldCanvas() {
       });
       engineHandleRef.current = engineHandle;
 
-      sceneHandle = createMallLobbyScene(engineHandle.engine, canvas, runtime);
+      sceneHandle = createMallLobbyScene(engineHandle.engine, canvas, {
+        initialSettings: runtime,
+        initialProfile: initialProfileRef.current,
+        reducedMotion: initialSettingsRef.current.motionPreference === 'reduce',
+        onHudUpdate: (snapshot) => {
+          onHudUpdateRef.current(snapshot);
+        },
+        onTelemetryFrame: (snapshot) => {
+          writeTelemetry(snapshot);
+        },
+        onRequestPauseToggle: () => {
+          onRequestPauseToggleRef.current();
+        },
+      });
       sceneHandleRef.current = sceneHandle;
+      onSceneReadyRef.current(sceneHandle);
+
       engineHandle.startRenderLoop(sceneHandle.scene);
       engineHandle.resize();
 
-      const cameraObserver = sceneHandle.camera.onViewMatrixChangedObservable.add(syncTelemetry);
-      syncTelemetry();
+      writeTelemetry(sceneHandle.getGameplaySnapshot());
       setViewState({ status: 'ready' });
 
       return () => {
-        if (sceneHandle && !sceneHandle.isDisposed() && cameraObserver) {
-          sceneHandle.camera.onViewMatrixChangedObservable.remove(cameraObserver);
-        }
+        onSceneReadyRef.current(null);
         sceneHandleRef.current = null;
         engineHandleRef.current = null;
         sceneHandle?.dispose();
@@ -111,6 +165,7 @@ export function WorldCanvas() {
       engineHandle?.dispose();
       sceneHandleRef.current = null;
       engineHandleRef.current = null;
+      onSceneReadyRef.current(null);
 
       if (error instanceof WorldEngineInitError) {
         setViewState({
@@ -133,6 +188,11 @@ export function WorldCanvas() {
     }
   }, []);
 
+  // Sync paused state into simulation & input controller
+  useEffect(() => {
+    sceneHandleRef.current?.setPaused(paused);
+  }, [paused]);
+
   // Apply updated Graphics / Controls settings dynamically without engine teardown
   useEffect(() => {
     const runtime = resolveWorldRuntimeSettings(settings);
@@ -141,6 +201,7 @@ export function WorldCanvas() {
       renderScale: runtime.renderScale,
     });
     sceneHandleRef.current?.applyRuntimeSettings(runtime);
+    sceneHandleRef.current?.setReducedMotion(settings.motionPreference === 'reduce');
 
     const canvas = canvasRef.current;
     if (canvas) {
@@ -154,13 +215,22 @@ export function WorldCanvas() {
     }
   }, [settings]);
 
+  // Apply Launcher GuestPlayerProfile appearance updates live into the 3D character
+  useEffect(() => {
+    sceneHandleRef.current?.applyPlayerProfile(profile);
+  }, [profile]);
+
   if (viewState.status === 'error') {
     return (
-      <ErrorState
-        code={viewState.code}
-        title="3D Viewport Unavailable"
-        description={`${viewState.message} Rezvok World requires WebGL support to render the 3D mall environment.`}
-      />
+      <div className="flex h-full w-full items-center justify-center bg-[#0b0e14] p-6">
+        <div className="max-w-lg">
+          <ErrorState
+            code={viewState.code}
+            title="3D Viewport Unavailable"
+            description={`${viewState.message} Rezvok World requires WebGL support to render the 3D mall environment.`}
+          />
+        </div>
+      </div>
     );
   }
 
@@ -168,44 +238,26 @@ export function WorldCanvas() {
     <div
       data-testid="world-viewport-container"
       data-engine-state={viewState.status}
-      className="overflow-hidden border border-white/10 bg-[#0d111a]"
+      className="relative h-full w-full overflow-hidden bg-[#0b0e14]"
     >
-      <div className="relative h-[420px] w-full sm:h-[520px] lg:h-[calc(100vh-12rem)] lg:min-h-[540px]">
-        <canvas
-          ref={canvasRef}
-          data-testid="rezvok-world-canvas"
-          aria-label="Rezvok Shopping Mall Entrance and Main Lobby 3D viewport"
-          className="block h-full w-full touch-none outline-none"
-        />
+      <canvas
+        ref={canvasRef}
+        data-testid="rezvok-world-canvas"
+        aria-label="Rezvok Mega Mall playable 3D viewport"
+        className="block h-full w-full touch-none outline-none"
+      />
 
-        {viewState.status === 'initializing' ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="absolute inset-0 flex items-center justify-center bg-[#0c1018]"
-          >
-            <p className="text-sm font-medium text-[#9aa6bc]">
-              Initializing Rezvok Mall Entrance &amp; Main Lobby…
-            </p>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#121722] px-4 py-3 sm:px-5">
-        <p className="text-xs text-[#9aa6bc]">
-          Drag to orbit · Scroll / W &amp; S to zoom · A &amp; D to turn · R to reset camera
-        </p>
-
-        <Button
-          variant="inverse"
-          size="sm"
-          onClick={() => sceneHandleRef.current?.resetCamera()}
+      {viewState.status === 'initializing' ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-[#0c1018]"
         >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Reset Camera</span>
-        </Button>
-      </div>
+          <p className="text-sm font-medium text-[#9aa6bc]">
+            Entering Rezvok Mega Mall…
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }
-

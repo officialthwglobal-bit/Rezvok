@@ -46,9 +46,9 @@ export const WORLD_ENGINE_LIMITS = {
 const RENDER_DISTANCE_PARAMS: Readonly<
   Record<RenderDistancePreset, { readonly maxZ: number; readonly fogStart: number; readonly fogEnd: number }>
 > = {
-  near: { maxZ: 72, fogStart: 26, fogEnd: 60 },
-  standard: { maxZ: 120, fogStart: 44, fogEnd: 96 },
-  far: { maxZ: 180, fogStart: 70, fogEnd: 145 },
+  near: { maxZ: 140, fogStart: 64, fogEnd: 132 },
+  standard: { maxZ: 220, fogStart: 108, fogEnd: 210 },
+  far: { maxZ: 290, fogStart: 148, fogEnd: 275 },
 };
 
 export function resolveWorldRuntimeSettings(settings: LauncherSettings): WorldRuntimeSettings {

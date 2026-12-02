@@ -34,6 +34,26 @@ export default defineConfig(() => {
         '@shared': path.resolve(import.meta.dirname, 'shared'),
       },
     },
+    optimizeDeps: {
+      include: [
+        '@babylonjs/core/Engines/engine',
+        '@babylonjs/core/scene',
+        '@babylonjs/core/Cameras/freeCamera',
+        '@babylonjs/core/Materials/PBR/pbrMaterial',
+        '@babylonjs/core/Materials/Textures/dynamicTexture',
+        '@babylonjs/core/Meshes/Builders/boxBuilder',
+        '@babylonjs/core/Meshes/Builders/cylinderBuilder',
+        '@babylonjs/core/Meshes/Builders/discBuilder',
+        '@babylonjs/core/Meshes/Builders/groundBuilder',
+        '@babylonjs/core/Meshes/Builders/planeBuilder',
+        '@babylonjs/core/Meshes/Builders/sphereBuilder',
+        '@babylonjs/core/Meshes/instancedMesh',
+        '@babylonjs/core/Lights/directionalLight',
+        '@babylonjs/core/Lights/hemisphericLight',
+        '@babylonjs/core/Lights/pointLight',
+        '@babylonjs/core/Lights/Shadows/shadowGenerator',
+      ],
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

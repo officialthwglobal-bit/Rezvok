@@ -10,9 +10,10 @@
  * `'planned-unimplemented'` — never pretended to be downloaded or rendered.
  */
 
-import type {
-  WorldChunkDescriptor,
-  WorldCoordinatePoint,
+import {
+  computeFloorDistance,
+  type WorldChunkDescriptor,
+  type WorldCoordinatePoint,
 } from '../../../../shared/domain/worldMasterplan.ts';
 import {
   getFloorById,
@@ -39,6 +40,8 @@ interface InternalChunkState {
   distanceMeters: number;
   handle: MountedChunkHandle | null;
   errorMessage: string | null;
+  mountGeneration: number;
+  abortController: AbortController | null;
 }
 
 export class ZoneStreamController {
@@ -62,6 +65,8 @@ export class ZoneStreamController {
         distanceMeters: Number.POSITIVE_INFINITY,
         handle: null,
         errorMessage: null,
+        mountGeneration: 0,
+        abortController: null,
       });
     }
   }
@@ -97,6 +102,11 @@ export class ZoneStreamController {
       return entry.handle;
     }
 
+    if (entry.state === 'loading') {
+      this.cancelPendingMount(entry);
+    }
+
+    entry.mountGeneration += 1;
     const result = adapter.mount(entry.descriptor);
     if (result instanceof Promise) {
       throw new Error(`Core chunk "${chunkId}" returned a Promise; use updateObserver() for async chunks.`);
@@ -164,7 +174,7 @@ export class ZoneStreamController {
 
       const isPersistentNearby =
         entry.descriptor.residenceClass === 'persistent-core' &&
-        Math.abs(chunkFloor.levelIndex - observerFloor.levelIndex) <= 1;
+        computeFloorDistance(chunkFloor.id, observerFloor.id) <= 1;
 
       const shouldMount =
         isPersistentNearby ||
@@ -182,6 +192,10 @@ export class ZoneStreamController {
           entry.handle?.setVisible?.(evaluation.visible);
           entry.handle?.setLod?.(evaluation.lodTier);
         }
+      } else if (entry.state === 'loading') {
+        if (shouldUnload) {
+          this.cancelPendingMount(entry);
+        }
       } else if ((entry.state === 'unloaded' || entry.state === 'error') && shouldMount) {
         mountCandidates.push(entry);
       }
@@ -196,6 +210,12 @@ export class ZoneStreamController {
     });
 
     for (const candidate of mountCandidates) {
+      if (this.disposed) {
+        break;
+      }
+      if (candidate.state !== 'unloaded' && candidate.state !== 'error') {
+        continue;
+      }
       if (this.getMountedCount() >= this.policy.maxConcurrentMountedChunks) {
         break;
       }
@@ -206,7 +226,8 @@ export class ZoneStreamController {
   }
 
   /**
-   * Synchronously unmounts every mounted chunk and releases all owned handles.
+   * Synchronously aborts any in-flight mounts, unmounts every mounted chunk,
+   * and releases all owned handles.
    */
   public disposeAll(): number {
     if (this.disposed) {
@@ -215,9 +236,18 @@ export class ZoneStreamController {
     this.disposed = true;
     let unmountedCount = 0;
     for (const entry of this.chunkStates.values()) {
+      entry.mountGeneration += 1;
+      if (entry.abortController) {
+        entry.abortController.abort();
+        entry.abortController = null;
+      }
       if (entry.handle) {
         this.unmountEntry(entry);
         unmountedCount += 1;
+      } else if (entry.state === 'loading') {
+        entry.visible = false;
+        entry.errorMessage = null;
+        entry.state = 'unloaded';
       }
     }
     this.adapters.clear();
@@ -281,22 +311,67 @@ export class ZoneStreamController {
       return;
     }
 
+    entry.mountGeneration += 1;
+    const activeGeneration = entry.mountGeneration;
+    const abortController = new AbortController();
+    entry.abortController = abortController;
     entry.state = 'loading';
     entry.errorMessage = null;
 
     try {
-      const handle = await adapter.mount(entry.descriptor);
-      if (this.disposed) {
-        handle.dispose();
-        entry.state = 'unloaded';
+      const handle = await adapter.mount(entry.descriptor, abortController.signal);
+      if (entry.abortController === abortController) {
+        entry.abortController = null;
+      }
+
+      const isStale =
+        this.disposed ||
+        entry.mountGeneration !== activeGeneration ||
+        abortController.signal.aborted;
+
+      if (isStale) {
+        try {
+          handle.dispose();
+        } catch {
+          // Isolate stale handle disposal failures so controller state remains clean
+        }
+        if (entry.mountGeneration === activeGeneration) {
+          entry.handle = null;
+          entry.visible = false;
+          entry.state = this.adapters.has(entry.descriptor.chunkId)
+            ? 'unloaded'
+            : 'planned-unimplemented';
+        }
         return;
       }
+
       entry.handle = handle;
       entry.state = 'mounted';
       entry.visible = true;
       handle.setVisible?.(true);
       handle.setLod?.(entry.lodTier);
     } catch (error) {
+      if (entry.abortController === abortController) {
+        entry.abortController = null;
+      }
+
+      const isCancelledOrStale =
+        this.disposed ||
+        entry.mountGeneration !== activeGeneration ||
+        abortController.signal.aborted;
+
+      if (isCancelledOrStale) {
+        if (entry.mountGeneration === activeGeneration) {
+          entry.handle = null;
+          entry.visible = false;
+          entry.errorMessage = null;
+          entry.state = this.adapters.has(entry.descriptor.chunkId)
+            ? 'unloaded'
+            : 'planned-unimplemented';
+        }
+        return;
+      }
+
       entry.handle = null;
       entry.state = 'error';
       entry.visible = false;
@@ -305,7 +380,25 @@ export class ZoneStreamController {
     }
   }
 
+  private cancelPendingMount(entry: InternalChunkState): void {
+    entry.mountGeneration += 1;
+    if (entry.abortController) {
+      entry.abortController.abort();
+      entry.abortController = null;
+    }
+    entry.visible = false;
+    entry.errorMessage = null;
+    entry.state = this.adapters.has(entry.descriptor.chunkId)
+      ? 'unloaded'
+      : 'planned-unimplemented';
+  }
+
   private unmountEntry(entry: InternalChunkState): void {
+    entry.mountGeneration += 1;
+    if (entry.abortController) {
+      entry.abortController.abort();
+      entry.abortController = null;
+    }
     entry.state = 'unloading';
     if (entry.handle) {
       entry.handle.dispose();

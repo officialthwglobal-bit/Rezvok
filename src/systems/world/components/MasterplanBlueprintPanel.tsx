@@ -104,38 +104,54 @@ export function MasterplanBlueprintPanel({ onClose }: MasterplanBlueprintPanelPr
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {[...masterplan.floors].reverse().map((floor) => (
-                    <tr key={floor.id} className="align-top">
-                      <td className="py-2.5 pr-3 font-mono font-semibold text-white">
-                        {floor.id}
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-[#c6d1e3]">
-                        {floor.elevationY >= 0 ? `+${floor.elevationY.toFixed(1)}m` : `${floor.elevationY.toFixed(1)}m`}
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-[#9aa6bc]">
-                        {floor.floorToFloorHeight.toFixed(1)}m / {floor.clearCeilingHeight.toFixed(2)}m
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-[#9aa6bc]">
-                        {floor.usableAreaSqm.toLocaleString()} m²
-                      </td>
-                      <td className="py-2.5 pr-3 text-[#b4c0d4]">
-                        {floor.zoneIds.length} zones · {floor.verticalCirculationIds.length} cores
-                      </td>
-                      <td className="py-2.5">
-                        <span
-                          className={`inline-block border px-2 py-0.5 text-[11px] font-medium ${
-                            floor.implementationStatus === 'prototype-active'
-                              ? 'border-[#2f9e66] bg-[#162326] text-[#8ee2b3]'
-                              : 'border-white/15 bg-[#151b26] text-[#9aa6bc]'
-                          }`}
-                        >
-                          {floor.implementationStatus === 'prototype-active'
-                            ? 'Prototype Active'
-                            : 'Planned (Phase R4)'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {[...masterplan.floors].reverse().map((floor) => {
+                    const isLegacyLobby = floor.id === 'L1';
+                    const isPlannedL2 = floor.id === 'L2';
+                    return (
+                      <tr key={floor.id} className="align-top">
+                        <td className="py-2.5 pr-3 font-mono font-semibold text-white">
+                          {floor.id}
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[#c6d1e3]">
+                          {floor.elevationY >= 0
+                            ? `+${floor.elevationY.toFixed(1)}m`
+                            : `${floor.elevationY.toFixed(1)}m`}
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[#9aa6bc]">
+                          {floor.floorToFloorHeight.toFixed(1)}m / {floor.clearCeilingHeight.toFixed(2)}m
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[#9aa6bc]">
+                          {floor.usableAreaSqm.toLocaleString()} m²
+                        </td>
+                        <td className="py-2.5 pr-3 text-[#b4c0d4]">
+                          {floor.zoneIds.length} zones · {floor.verticalCirculationIds.length} cores
+                        </td>
+                        <td className="py-2.5">
+                          <span
+                            className={`inline-block border px-2 py-0.5 text-[11px] font-medium ${
+                              isLegacyLobby
+                                ? 'border-[#2f9e66] bg-[#162326] text-[#8ee2b3]'
+                                : 'border-white/15 bg-[#151b26] text-[#9aa6bc]'
+                            }`}
+                          >
+                            {isLegacyLobby
+                              ? 'Legacy Prototype Mounted'
+                              : 'Planned (Phase R4)'}
+                          </span>
+                          {isLegacyLobby ? (
+                            <p className="mt-1 text-[11px] text-[#8d9ab2]">
+                              Includes Phase 2.2/2.3 lobby &amp; +4.8m gallery (Y = 0–9.6m)
+                            </p>
+                          ) : null}
+                          {isPlannedL2 ? (
+                            <p className="mt-1 text-[11px] text-[#8d9ab2]">
+                              R2 datum +6.2m not yet built; legacy gallery stays at +4.8m inside L1 chunk
+                            </p>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -170,7 +186,7 @@ export function MasterplanBlueprintPanel({ onClose }: MasterplanBlueprintPanelPr
                     </span>
                     <span>
                       {zone.implementationStatus === 'prototype-active'
-                        ? 'Prototype Active'
+                        ? 'Legacy Prototype Overlap'
                         : 'Planned Architecture'}
                     </span>
                   </div>
@@ -183,9 +199,10 @@ export function MasterplanBlueprintPanel({ onClose }: MasterplanBlueprintPanelPr
         {/* Honest Provisional Footer */}
         <div className="border-t border-white/10 bg-[#0d111a] px-5 py-3 text-xs text-[#8d9ab2]">
           All dimensions, floor elevations, and area budgets are centrally configurable provisional
-          engineering defaults pending project owner finalization. Only the Phase 2.2/2.3 Entrance,
-          Main Lobby, and provisional Upper Gallery prototype render in 3D today; full B1 + L1–L8
-          geometry is scheduled for Phases R3–R4.
+          engineering defaults pending project owner finalization. R2 planned L2 sits at +6.2m (not
+          yet built); the preserved legacy Phase 2.2/2.3 lobby &amp; +4.8m gallery prototype renders
+          inside chunk-l1-grand-arrival (Y = 0–9.6m). Full B1 + L1–L8 geometry is scheduled for
+          Phases R3–R4.
         </div>
       </div>
     </div>

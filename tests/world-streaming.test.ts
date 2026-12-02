@@ -204,3 +204,356 @@ test('Asset URL security allowlist, mobile/desktop budget validator, and LRU Ass
   assert.equal(loader.isExternalCdnConfigured, false);
   await assert.rejects(() => loader.loadGlb(heavyAsset), /not yet configured/i);
 });
+
+test('Mobile verticalFloorWindow=1 keeps adjacent B1 chunks visible from L1 (no B1↔L1 index gap)', () => {
+  const mobilePolicy = createStreamingPolicy('low', 'standard', true);
+  assert.equal(mobilePolicy.verticalFloorWindow, 1);
+
+  const l1 = getFloorById(REZVOK_MEGAMALL_MASTERPLAN.floors, 'L1');
+  const b1 = getFloorById(REZVOK_MEGAMALL_MASTERPLAN.floors, 'B1');
+  const l2 = getFloorById(REZVOK_MEGAMALL_MASTERPLAN.floors, 'L2');
+  assert.ok(l1 && b1 && l2);
+
+  const b1ServicesChunk = REZVOK_MEGAMALL_MASTERPLAN.chunks.find(
+    (c) => c.floorId === 'B1' && c.zoneId === 'services-district',
+  );
+  const l1ArrivalChunk = REZVOK_MEGAMALL_MASTERPLAN.chunks.find(
+    (c) => c.floorId === 'L1' && c.zoneId === 'grand-arrival',
+  );
+  assert.ok(b1ServicesChunk && l1ArrivalChunk);
+
+  // Observer standing on L1 directly above B1 Services -> visible because B1↔L1 distance is 1
+  const observerL1 = { x: 0, y: 1.7, z: 0 };
+  const servicesEval = evaluateChunkVisibility(observerL1, l1, b1ServicesChunk, b1, mobilePolicy);
+  assert.equal(servicesEval.visible, true);
+  assert.equal(servicesEval.reason, 'in-range');
+
+  // Observer standing on B1 directly below persistent-core L1 Grand Arrival -> stays active-core (distance 1)
+  const observerB1 = { x: 0, y: b1.elevationY + 1.7, z: 0 };
+  const arrivalFromB1Eval = evaluateChunkVisibility(observerB1, b1, l1ArrivalChunk, l1, mobilePolicy);
+  assert.equal(arrivalFromB1Eval.visible, true);
+  assert.equal(arrivalFromB1Eval.reason, 'active-core');
+
+  // Observer on L2 is 2 floors above B1 -> vertical-occluded when verticalFloorWindow=1
+  const observerL2 = { x: 0, y: l2.elevationY + 1.7, z: 0 };
+  const b1FromL2Eval = evaluateChunkVisibility(observerL2, l2, b1ServicesChunk, b1, mobilePolicy);
+  assert.equal(b1FromL2Eval.visible, false);
+  assert.equal(b1FromL2Eval.reason, 'vertical-occluded');
+});
+
+test('Hardened validateAssetUrl rejects encoded traversal, backslashes, query/fragment bypasses, and disallowed relative prefixes', () => {
+  // Valid approved relative and HTTPS URLs remain accepted
+  assert.equal(validateAssetUrl('/assets/models/mall-column.glb', 'glb-model').valid, true);
+  assert.equal(validateAssetUrl('/models/atrium/bench.glb', 'glb-model').valid, true);
+  assert.equal(validateAssetUrl('/textures/floor/marble.ktx2', 'texture-ktx2').valid, true);
+  assert.equal(validateAssetUrl('https://assets.rezvok.com/v1/shell.glb', 'glb-model').valid, true);
+  assert.equal(validateAssetUrl('https://rezvok.com/textures/stone.webp', 'texture-webp').valid, true);
+  // Unlisted subdomains remain rejected by the origin allowlist
+  assert.equal(validateAssetUrl('https://cdn.rezvok.com/textures/stone.webp', 'texture-webp').valid, false);
+
+  // Encoded traversal, plain traversal, backslashes, and encoded separators must fail
+  const rejectedRelativeCases = [
+    '/assets/%2e%2e/secret.glb',
+    '/assets/%2E%2E/secret.glb',
+    '/assets/../secret.glb',
+    '/assets/models/..%2fsecret.glb',
+    '/assets/models/%2f/column.glb',
+    '/assets\\models\\column.glb',
+    '/assets/%5c/column.glb',
+    '/assets/models/column.glb?v=1',
+    '/assets/models/column.glb#section',
+    '/assets/models/shell.exe?.glb',
+    '/assets/models/shell.exe#.glb',
+    '/private/models/column.glb',
+    '//evil.example.com/assets/column.glb',
+    '/assets/models/column.txt',
+    'data:model/gltf-binary;base64,AAAA',
+    'https://assets.rezvok.com/%2e%2e/secret.glb',
+    'https://assets.rezvok.com/models/column.glb?token=1',
+    'https://assets.rezvok.com/models/column.glb#frag',
+    'https://evil.rezvok.com.attacker.test/models/column.glb',
+  ];
+
+  for (const url of rejectedRelativeCases) {
+    const result = validateAssetUrl(url, 'glb-model');
+    assert.equal(result.valid, false, `Expected URL to be rejected: ${url}`);
+  }
+});
+
+test('ResourceDisposalTracker isolates throwing disposals, records failures, prunes disposed records, and supports reuse', () => {
+  const tracker = new ResourceDisposalTracker();
+  const disposedLabels: string[] = [];
+
+  const firstId = tracker.register('chunk-test', 'mesh', 'mesh-a', {
+    dispose: () => {
+      disposedLabels.push('mesh-a');
+    },
+  }, 1024);
+
+  tracker.register('chunk-test', 'material', 'mat-throwing', {
+    dispose: () => {
+      disposedLabels.push('mat-throwing');
+      throw new Error('Simulated WebGL buffer disposal error');
+    },
+  }, 2048);
+
+  tracker.register('chunk-test', 'light', 'light-b', {
+    dispose: () => {
+      disposedLabels.push('light-b');
+    },
+  }, 512);
+
+  // disposeOwner must execute in reverse order and continue even when mat-throwing throws
+  const disposedCount = tracker.disposeOwner('chunk-test');
+  assert.equal(disposedCount, 3);
+  assert.deepEqual(disposedLabels, ['light-b', 'mat-throwing', 'mesh-a']);
+
+  const snapAfter = tracker.getSnapshot();
+  assert.equal(snapAfter.activeCount, 0);
+  assert.equal(snapAfter.disposedCount, 3);
+  assert.equal(snapAfter.failureCount, 1);
+  assert.equal(snapAfter.estimatedActiveBytes, 0);
+  assert.equal(tracker.getOwnerEntries('chunk-test').length, 0);
+
+  const failures = tracker.getFailures();
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0]?.label, 'mat-throwing');
+  assert.match(failures[0]?.errorMessage ?? '', /Simulated WebGL buffer disposal error/);
+
+  // Idempotent repeat disposal does nothing and does not throw
+  assert.equal(tracker.disposeResource(firstId), false);
+  assert.equal(tracker.disposeOwner('chunk-test'), 0);
+
+  // Tracker remains reusable after disposal failures
+  tracker.clearFailures();
+  assert.equal(tracker.getSnapshot().failureCount, 0);
+  let reusedDisposed = 0;
+  tracker.register('chunk-test', 'mesh', 'mesh-reused', {
+    dispose: () => {
+      reusedDisposed += 1;
+    },
+  }, 512);
+  assert.equal(tracker.getSnapshot().activeCount, 1);
+  tracker.disposeAll();
+  assert.equal(reusedDisposed, 1);
+  assert.equal(tracker.getSnapshot().activeCount, 0);
+  assert.equal(tracker.getSnapshot().disposedCount, 4);
+});
+
+test('ZoneStreamController cancels in-flight async mounts when observer leaves range and disposes stale handles', async () => {
+  const policy = createStreamingPolicy('medium', 'near', false);
+  const controller = new ZoneStreamController(REZVOK_MEGAMALL_MASTERPLAN, policy);
+  const chunkId = 'chunk-l1-retail-wing-a';
+
+  let receivedSignals: (AbortSignal | undefined)[] = [];
+  const deferredMount: {
+    resolve:
+      | ((handle: {
+          chunkId: string;
+          metrics: {
+            meshCount: number;
+            materialCount: number;
+            instancedCount: number;
+            textureCount: number;
+          };
+          dispose: () => void;
+        }) => void)
+      | null;
+  } = { resolve: null };
+  let staleHandleDisposed = 0;
+  let freshHandleDisposed = 0;
+  let mountCallCount = 0;
+
+  controller.registerAdapter({
+    chunkId,
+    mount(_descriptor, signal) {
+      mountCallCount += 1;
+      receivedSignals.push(signal);
+
+      if (mountCallCount === 1) {
+        return new Promise((resolve) => {
+          deferredMount.resolve = resolve;
+        });
+      }
+
+      return Promise.resolve({
+        chunkId,
+        metrics: { meshCount: 2, materialCount: 1, instancedCount: 0, textureCount: 0 },
+        dispose: () => {
+          freshHandleDisposed += 1;
+        },
+      });
+    },
+  });
+
+  // 1. Observer enters Wing A range -> async mount starts and enters 'loading'
+  const firstUpdatePromise = controller.updateObserver({ x: -28, y: 1.7, z: 10 });
+  assert.equal(mountCallCount, 1);
+  assert.equal(receivedSignals[0]?.aborted, false);
+  assert.equal(
+    controller.getSnapshot().chunks.find((c) => c.chunkId === chunkId)?.state,
+    'loading',
+  );
+
+  // 2. Observer moves far out of range BEFORE first mount resolves -> aborts in-flight mount
+  const farOutSnap = await controller.updateObserver({ x: 180, y: 1.7, z: 10 });
+  assert.equal(receivedSignals[0]?.aborted, true);
+  assert.equal(farOutSnap.mountedChunkIds.includes(chunkId), false);
+  assert.equal(
+    farOutSnap.chunks.find((c) => c.chunkId === chunkId)?.state,
+    'unloaded',
+  );
+
+  // 3. Stale first mount resolves late -> must dispose immediately and NOT become mounted
+  assert.ok(deferredMount.resolve);
+  deferredMount.resolve({
+    chunkId,
+    metrics: { meshCount: 2, materialCount: 1, instancedCount: 0, textureCount: 0 },
+    dispose: () => {
+      staleHandleDisposed += 1;
+    },
+  });
+  await firstUpdatePromise;
+
+  assert.equal(staleHandleDisposed, 1);
+  assert.equal(controller.getSnapshot().mountedChunkIds.includes(chunkId), false);
+  assert.equal(
+    controller.getSnapshot().chunks.find((c) => c.chunkId === chunkId)?.state,
+    'unloaded',
+  );
+
+  // 4. Re-entering range mounts cleanly without duplicates
+  const reenterSnap = await controller.updateObserver({ x: -28, y: 1.7, z: 10 });
+  assert.equal(mountCallCount, 2);
+  assert.deepEqual(reenterSnap.mountedChunkIds, [chunkId]);
+  assert.equal(freshHandleDisposed, 0);
+
+  controller.disposeAll();
+  assert.equal(freshHandleDisposed, 1);
+});
+
+test('Phase 2.3 lobby chunk adapter owns and disposes its 5 lights without touching external scene lights and accurately accounts for 96 escalator instances', async () => {
+  // Dynamic imports so Babylon modules only load for this scene lifecycle verification test
+  const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');
+  const { PointLight } = await import('@babylonjs/core/Lights/pointLight');
+  const { Vector3 } = await import('@babylonjs/core/Maths/math.vector');
+  const { Scene } = await import('@babylonjs/core/scene');
+  const { createPhase23LobbyChunkAdapter } = await import(
+    '../src/systems/world/streaming/BabylonChunkAdapters.ts'
+  );
+
+  // Minimal 2D canvas stub for MallSignage DynamicTexture in headless Node
+  const originalDocument = globalThis.document;
+  const stubCtx = new Proxy(
+    {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      globalAlpha: 1,
+      measureText: () => ({ width: 10 }),
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+      createRadialGradient: () => ({ addColorStop: () => {} }),
+    } as Record<string, unknown>,
+    {
+      get(target, prop) {
+        if (typeof prop === 'string' && prop in target) {
+          return target[prop];
+        }
+        return () => {};
+      },
+      set(target, prop, value) {
+        if (typeof prop === 'string') {
+          target[prop] = value;
+        }
+        return true;
+      },
+    },
+  );
+  const stubDocument = {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    createElement: (tag: string) => {
+      if (tag === 'canvas') {
+        return {
+          width: 1024,
+          height: 256,
+          getContext: () => stubCtx,
+        };
+      }
+      return {};
+    },
+  };
+  Object.defineProperty(globalThis, 'document', {
+    value: stubDocument,
+    configurable: true,
+    writable: true,
+  });
+
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+
+  try {
+    // External light owned by another system/chunk must remain untouched when lobby chunk unloads
+    const externalLight = new PointLight('external-neighbor-chunk-light', new Vector3(40, 6, 40), scene);
+    assert.equal(scene.lights.length, 1);
+
+    const tracker = new ResourceDisposalTracker();
+    const instancing = new InstancingRegistry();
+    const chunkId = REZVOK_MEGAMALL_MASTERPLAN.phase23Bridge.activePrototypeChunkId;
+
+    const adapter = createPhase23LobbyChunkAdapter(scene, chunkId, tracker, instancing);
+    const mounted = adapter.mount();
+
+    // 5 lobby lights + 1 external light = 6 lights on the active Scene
+    assert.equal(mounted.environment.lights.length, 5);
+    assert.equal(scene.lights.length, 6);
+    assert.equal(tracker.getSnapshot().activeByKind.light, 5);
+    assert.equal(tracker.getSnapshot().activeCount, 6);
+
+    // Accurate escalator instance accounting: 48 treads + 48 risers = 96 instances
+    assert.equal(mounted.metrics.instancedCount, 96);
+    assert.deepEqual(mounted.metrics.instanceBreakdown, {
+      treads: 48,
+      risers: 48,
+      total: 96,
+    });
+    assert.equal(instancing.getTotalInstances(), 96);
+    assert.equal(instancing.getSnapshot()['arch-escalator-step-tread'], 48);
+    assert.equal(instancing.getSnapshot()['arch-escalator-step-riser'], 48);
+
+    // Cross-check against actual InstancedMesh objects created in the Babylon Scene
+    const actualInstancedMeshes = scene.meshes.filter((m) => m.getClassName() === 'InstancedMesh');
+    assert.equal(actualInstancedMeshes.length, 96);
+
+    // Unload ONLY the lobby chunk while keeping the Scene alive
+    mounted.dispose();
+
+    assert.equal(scene.isDisposed, false);
+    for (const light of mounted.environment.lights) {
+      assert.equal(light.isDisposed(), true, `Expected lobby light ${light.name} to be disposed`);
+    }
+    assert.equal(scene.lights.length, 1);
+    assert.equal(scene.lights[0], externalLight);
+    assert.equal(externalLight.isDisposed(), false);
+
+    assert.equal(tracker.getSnapshot().activeCount, 0);
+    assert.equal(tracker.getSnapshot().activeByKind.light, 0);
+    assert.equal(tracker.getSnapshot().failureCount, 0);
+    assert.equal(instancing.getTotalInstances(), 0);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+    if (originalDocument === undefined) {
+      Reflect.deleteProperty(globalThis, 'document');
+    } else {
+      Object.defineProperty(globalThis, 'document', {
+        value: originalDocument,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+});

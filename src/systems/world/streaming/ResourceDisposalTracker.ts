@@ -1,15 +1,20 @@
 /**
- * Deterministic Resource & GPU Lifecycle Disposal Tracker (Phase R2).
+ * Deterministic Resource & GPU Lifecycle Disposal Tracker (Phase R2 / R2.1).
  *
  * Tracks owned meshes, instanced meshes, materials, textures, transform nodes,
- * shadow generators, and GLB asset containers per chunk or system owner so
- * unloading a zone or exiting `/world` deterministically releases every resource
- * with verifiable zero-leak accounting.
+ * lights, shadow generators, and GLB asset containers per chunk or system owner:
+ * - Isolates per-resource disposal exceptions so one throwing resource never
+ *   aborts teardown of remaining resources.
+ * - Records structured disposal failures for diagnostics.
+ * - Prunes disposed entries safely from the active Map to prevent unbounded
+ *   memory growth across long streaming sessions while preserving idempotency
+ *   and cumulative disposal counters.
  */
 
 import type {
   DisposableHandle,
   DisposableResourceKind,
+  DisposalFailureRecord,
   ResourceDisposalSnapshot,
   TrackedResourceEntry,
 } from './types.ts';
@@ -21,7 +26,6 @@ interface InternalTrackedRecord {
   readonly label: string;
   readonly estimatedBytes: number;
   readonly resource: DisposableHandle;
-  disposed: boolean;
 }
 
 function emptyKindCounts(): Record<DisposableResourceKind, number> {
@@ -38,11 +42,13 @@ function emptyKindCounts(): Record<DisposableResourceKind, number> {
 }
 
 export class ResourceDisposalTracker {
-  private readonly records = new Map<string, InternalTrackedRecord>();
+  private readonly activeRecords = new Map<string, InternalTrackedRecord>();
+  private readonly failures: DisposalFailureRecord[] = [];
   private nextSequence = 1;
+  private totalDisposedCount = 0;
 
   /**
-   * Registers a disposable resource under a specific chunk/owner ID.
+   * Registers an active disposable resource under a specific chunk/owner ID.
    */
   public register(
     ownerId: string,
@@ -52,39 +58,38 @@ export class ResourceDisposalTracker {
     estimatedBytes = 0,
   ): string {
     const id = `${ownerId}:${kind}:${this.nextSequence++}`;
-    this.records.set(id, {
+    this.activeRecords.set(id, {
       id,
       ownerId,
       kind,
       label,
       estimatedBytes: Math.max(0, Math.round(estimatedBytes)),
       resource,
-      disposed: false,
     });
     return id;
   }
 
   /**
-   * Disposes a single tracked resource idempotently.
+   * Disposes a single tracked resource idempotently, isolating any exception
+   * and removing the record from active tracking safely.
    */
   public disposeResource(resourceId: string): boolean {
-    const record = this.records.get(resourceId);
-    if (!record || record.disposed) {
+    const record = this.activeRecords.get(resourceId);
+    if (!record) {
       return false;
     }
-    record.disposed = true;
-    record.resource.dispose();
+    this.disposeInternalRecord(record);
     return true;
   }
 
   /**
    * Deterministically disposes every active resource owned by `ownerId` in reverse
-   * registration order (children / shadow generators / containers cleanly before roots).
+   * registration order. One throwing `.dispose()` never blocks remaining resources.
    */
   public disposeOwner(ownerId: string): number {
     const owned: InternalTrackedRecord[] = [];
-    for (const record of this.records.values()) {
-      if (record.ownerId === ownerId && !record.disposed) {
+    for (const record of this.activeRecords.values()) {
+      if (record.ownerId === ownerId) {
         owned.push(record);
       }
     }
@@ -92,29 +97,27 @@ export class ResourceDisposalTracker {
     let disposedNow = 0;
     for (let i = owned.length - 1; i >= 0; i -= 1) {
       const record = owned[i];
-      if (!record || record.disposed) {
+      if (!record || !this.activeRecords.has(record.id)) {
         continue;
       }
-      record.disposed = true;
-      record.resource.dispose();
+      this.disposeInternalRecord(record);
       disposedNow += 1;
     }
     return disposedNow;
   }
 
   /**
-   * Disposes all active resources across all owners.
+   * Disposes all active resources across all owners in reverse registration order.
    */
   public disposeAll(): number {
-    const active = Array.from(this.records.values()).filter((r) => !r.disposed);
+    const active = Array.from(this.activeRecords.values());
     let disposedNow = 0;
     for (let i = active.length - 1; i >= 0; i -= 1) {
       const record = active[i];
-      if (!record || record.disposed) {
+      if (!record || !this.activeRecords.has(record.id)) {
         continue;
       }
-      record.disposed = true;
-      record.resource.dispose();
+      this.disposeInternalRecord(record);
       disposedNow += 1;
     }
     return disposedNow;
@@ -122,7 +125,7 @@ export class ResourceDisposalTracker {
 
   public getOwnerEntries(ownerId: string): readonly TrackedResourceEntry[] {
     const result: TrackedResourceEntry[] = [];
-    for (const record of this.records.values()) {
+    for (const record of this.activeRecords.values()) {
       if (record.ownerId === ownerId) {
         result.push({
           id: record.id,
@@ -130,34 +133,54 @@ export class ResourceDisposalTracker {
           kind: record.kind,
           label: record.label,
           estimatedBytes: record.estimatedBytes,
-          disposed: record.disposed,
+          disposed: false,
         });
       }
     }
     return result;
   }
 
+  public getFailures(): readonly DisposalFailureRecord[] {
+    return [...this.failures];
+  }
+
+  public clearFailures(): void {
+    this.failures.length = 0;
+  }
+
   public getSnapshot(): ResourceDisposalSnapshot {
     const activeByKind = emptyKindCounts();
-    let activeCount = 0;
-    let disposedCount = 0;
     let estimatedActiveBytes = 0;
 
-    for (const record of this.records.values()) {
-      if (record.disposed) {
-        disposedCount += 1;
-      } else {
-        activeCount += 1;
-        activeByKind[record.kind] += 1;
-        estimatedActiveBytes += record.estimatedBytes;
-      }
+    for (const record of this.activeRecords.values()) {
+      activeByKind[record.kind] += 1;
+      estimatedActiveBytes += record.estimatedBytes;
     }
 
     return {
-      activeCount,
-      disposedCount,
+      activeCount: this.activeRecords.size,
+      disposedCount: this.totalDisposedCount,
+      failureCount: this.failures.length,
       activeByKind,
       estimatedActiveBytes,
     };
+  }
+
+  private disposeInternalRecord(record: InternalTrackedRecord): void {
+    // Remove first so re-entrant or duplicate calls remain strictly idempotent
+    this.activeRecords.delete(record.id);
+    this.totalDisposedCount += 1;
+    try {
+      record.resource.dispose();
+    } catch (error) {
+      this.failures.push({
+        resourceId: record.id,
+        ownerId: record.ownerId,
+        kind: record.kind,
+        label: record.label,
+        errorMessage:
+          error instanceof Error ? error.message : 'Unknown resource disposal failure.',
+      });
+    }
   }
 }

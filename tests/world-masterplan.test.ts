@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {
   CANONICAL_FLOOR_IDS,
   CANONICAL_ZONE_IDS,
+  computeFloorDistance,
   validateFloorMetadata,
   validateZoneMetadata,
 } from '../shared/domain/worldMasterplan.ts';
 import { MALL_LOBBY_SPEC } from '../src/systems/world/environment/config.ts';
+import { REPRESENTATIVE_UPPER_FLOOR_DEF } from '../src/systems/world/environment/floors/FloorConfig.ts';
 import {
   createMegaMallMasterplan,
   floorLocalToWorld,
@@ -119,11 +121,32 @@ test('Phase 2.2/2.3 bridge preserves arrival facade plane and marks only active 
   assert.equal(activeRendererChunks.length, 1);
   assert.equal(activeRendererChunks[0]?.chunkId, phase23Bridge.activePrototypeChunkId);
 
-  // Floors B1 and L3–L8 must honestly report planned-architecture, never built
-  for (const floorId of ['B1', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8'] as const) {
+  // Floors B1 and L2–L8 must honestly report planned-architecture (L2 planned datum +6.2m is not yet built)
+  for (const floorId of ['B1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8'] as const) {
     const floor = getFloorById(floors, floorId);
     assert.equal(floor?.implementationStatus, 'planned-architecture');
   }
+
+  // L1 legacy prototype chunk must enclose the full Phase 2.2/2.3 ceiling & elevator crown (0..9.6m)
+  // while preserving legacy gallery at +4.8m and planned L2 elevation at +6.2m without altering either
+  const l1Chunk = chunks.find((c) => c.chunkId === phase23Bridge.activePrototypeChunkId);
+  const l2 = getFloorById(floors, 'L2');
+  assert.ok(l1Chunk && l2);
+  assert.equal(l1Chunk.bounds.minY, 0);
+  assert.equal(l1Chunk.bounds.maxY, MALL_LOBBY_SPEC.ceilingHeight);
+  assert.equal(l1Chunk.bounds.maxY, 9.6);
+  assert.equal(REPRESENTATIVE_UPPER_FLOOR_DEF.elevationY, 4.8);
+  assert.equal(l2.elevationY, 6.2);
+});
+
+test('Canonical contiguous floor distance treats B1↔L1 as 1 floor apart without breaking levelIndex semantics', () => {
+  assert.equal(computeFloorDistance('B1', 'B1'), 0);
+  assert.equal(computeFloorDistance('B1', 'L1'), 1);
+  assert.equal(computeFloorDistance('L1', 'B1'), 1);
+  assert.equal(computeFloorDistance('L1', 'L2'), 1);
+  assert.equal(computeFloorDistance('B1', 'L2'), 2);
+  assert.equal(computeFloorDistance('L1', 'L8'), 7);
+  assert.equal(computeFloorDistance('B1', 'L8'), 8);
 });
 
 test('Floor and zone validators catch missing floors, non-monotonic elevations, and unknown zone references', () => {

@@ -30,9 +30,15 @@ const DEFAULT_ALLOWED_ORIGINS: readonly string[] = [
   'https://assets.rezvok.com',
 ];
 
+const RELATIVE_VALIDATION_ORIGIN = 'https://rezvok-relative.invalid';
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+const ENCODED_TRAVERSAL_OR_SEPARATOR_PATTERN = /%(?:2e|2f|5c)/i;
+const SAFE_RELATIVE_PREFIXES: readonly string[] = ['/assets/', '/models/', '/textures/'];
+
 /**
- * Enforces strict URL, protocol, origin, and file-extension allowlisting on
- * external GLB and texture asset URLs to prevent untrusted asset injection.
+ * Enforces strict URL, protocol, origin, normalized-pathname, and file-extension
+ * allowlisting on relative and external GLB/texture asset URLs to prevent
+ * path traversal, query/fragment spoofing, and untrusted asset injection.
  */
 export function validateAssetUrl(
   rawUrl: string,
@@ -44,18 +50,70 @@ export function validateAssetUrl(
     return { valid: false, reason: 'Asset URL must not be empty.' };
   }
 
+  if (CONTROL_CHAR_PATTERN.test(trimmed)) {
+    return { valid: false, reason: 'Asset URL contains disallowed control characters.' };
+  }
+
   if (/^(javascript|data|blob|vbscript|file):/i.test(trimmed)) {
     return { valid: false, reason: 'Disallowed URI scheme in asset URL.' };
   }
 
-  let pathname: string;
-  if (trimmed.startsWith('/')) {
-    if (trimmed.startsWith('//') || trimmed.includes('..')) {
-      return { valid: false, reason: 'Relative asset path must not traverse directories or use protocol-relative URLs.' };
+  if (trimmed.includes('\\')) {
+    return { valid: false, reason: 'Backslashes are not permitted in asset URLs.' };
+  }
+
+  if (ENCODED_TRAVERSAL_OR_SEPARATOR_PATTERN.test(trimmed)) {
+    return {
+      valid: false,
+      reason: 'Encoded dot segments or path separators (%2e, %2f, %5c) are not permitted in asset URLs.',
+    };
+  }
+
+  let parsed: URL;
+  const isRelative = trimmed.startsWith('/');
+
+  if (isRelative) {
+    if (trimmed.startsWith('//')) {
+      return { valid: false, reason: 'Protocol-relative URLs are not permitted.' };
     }
-    pathname = trimmed.split('?')[0] ?? trimmed;
+    if (trimmed.includes('..') || trimmed.includes('/./') || trimmed.endsWith('/.')) {
+      return { valid: false, reason: 'Dot-segment traversal is not permitted in relative asset paths.' };
+    }
+
+    try {
+      parsed = new URL(trimmed, RELATIVE_VALIDATION_ORIGIN);
+    } catch {
+      return { valid: false, reason: 'Malformed relative asset path.' };
+    }
+
+    if (parsed.origin !== RELATIVE_VALIDATION_ORIGIN) {
+      return { valid: false, reason: 'Relative asset path must not alter URL origin.' };
+    }
+
+    if (parsed.search.length > 0 || parsed.hash.length > 0 || trimmed.includes('?') || trimmed.includes('#')) {
+      return {
+        valid: false,
+        reason: 'Query strings and URL fragments are not permitted in relative asset paths.',
+      };
+    }
+
+    if (parsed.pathname !== trimmed) {
+      return {
+        valid: false,
+        reason: 'Relative asset path must already be normalized without dot segments or redundant encoding.',
+      };
+    }
+
+    const matchesAllowedPrefix = SAFE_RELATIVE_PREFIXES.some((prefix) =>
+      parsed.pathname.startsWith(prefix),
+    );
+    if (!matchesAllowedPrefix) {
+      return {
+        valid: false,
+        reason: `Relative asset path must start with an approved prefix (${SAFE_RELATIVE_PREFIXES.join(', ')}).`,
+      };
+    }
   } else {
-    let parsed: URL;
     try {
       parsed = new URL(trimmed);
     } catch {
@@ -72,15 +130,40 @@ export function validateAssetUrl(
         reason: `Asset origin "${parsed.origin}" is not in the Rezvok allowlist.`,
       };
     }
-    pathname = parsed.pathname;
+
+    if (parsed.search.length > 0 || parsed.hash.length > 0 || trimmed.includes('?') || trimmed.includes('#')) {
+      return {
+        valid: false,
+        reason: 'Query strings and URL fragments are not permitted in versioned asset URLs.',
+      };
+    }
+
+    if (trimmed.includes('..')) {
+      return { valid: false, reason: 'Dot-segment traversal is not permitted in external asset URLs.' };
+    }
   }
 
-  const lowerPath = pathname.toLowerCase();
+  let decodedPathname: string;
+  try {
+    decodedPathname = decodeURIComponent(parsed.pathname);
+  } catch {
+    return { valid: false, reason: 'Asset URL contains malformed percent-encoding.' };
+  }
+
+  if (
+    decodedPathname.includes('..') ||
+    decodedPathname.includes('\\') ||
+    decodedPathname.includes('//')
+  ) {
+    return { valid: false, reason: 'Decoded asset path contains disallowed traversal or separator sequences.' };
+  }
+
+  const lowerPath = parsed.pathname.toLowerCase();
   const validExt = ALLOWED_EXTENSIONS[kind].some((ext) => lowerPath.endsWith(ext));
   if (!validExt) {
     return {
       valid: false,
-      reason: `Asset path "${pathname}" does not match allowed extensions (${ALLOWED_EXTENSIONS[kind].join(', ')}).`,
+      reason: `Asset path "${parsed.pathname}" does not match allowed extensions (${ALLOWED_EXTENSIONS[kind].join(', ')}).`,
     };
   }
 

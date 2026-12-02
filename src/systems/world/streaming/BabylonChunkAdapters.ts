@@ -38,12 +38,35 @@ export function createPhase23LobbyChunkAdapter(
     chunkId,
     mount(): Phase23LobbyMountedHandle {
       const environment = buildMallLobbyEnvironment(scene, initialOptions);
-      const escalatorInstances =
+      const treadInstances =
         PROVISIONAL_ESCALATOR_CONFIG.stepCount * PROVISIONAL_ESCALATOR_CONFIG.units.length;
+      const riserInstances =
+        PROVISIONAL_ESCALATOR_CONFIG.stepCount * PROVISIONAL_ESCALATOR_CONFIG.units.length;
+      const totalEscalatorInstances = treadInstances + riserInstances;
 
-      instancingRegistry.recordInstances('arch-escalator-step-tread', escalatorInstances);
+      instancingRegistry.recordInstances('arch-escalator-step-tread', treadInstances);
+      instancingRegistry.recordInstances('arch-escalator-step-riser', riserInstances);
 
       let disposed = false;
+
+      // Register each owned lobby light individually before the environment root so
+      // reverse-order disposal tears down the ShadowGenerator first and guarantees
+      // zero orphaned lights when unloading this chunk inside an active Babylon Scene.
+      for (const light of environment.lights) {
+        disposalTracker.register(
+          chunkId,
+          'light',
+          light.name,
+          {
+            dispose: () => {
+              if (!light.isDisposed()) {
+                light.dispose();
+              }
+            },
+          },
+          256,
+        );
+      }
 
       // Register the environment root bundle in the deterministic disposal tracker
       disposalTracker.register(
@@ -79,7 +102,8 @@ export function createPhase23LobbyChunkAdapter(
           return;
         }
         disposed = true;
-        instancingRegistry.releaseInstances('arch-escalator-step-tread', escalatorInstances);
+        instancingRegistry.releaseInstances('arch-escalator-step-tread', treadInstances);
+        instancingRegistry.releaseInstances('arch-escalator-step-riser', riserInstances);
         disposalTracker.disposeOwner(chunkId);
       };
 
@@ -89,7 +113,12 @@ export function createPhase23LobbyChunkAdapter(
         metrics: {
           meshCount: environment.meshCount,
           materialCount: environment.materialCount,
-          instancedCount: escalatorInstances,
+          instancedCount: totalEscalatorInstances,
+          instanceBreakdown: {
+            treads: treadInstances,
+            risers: riserInstances,
+            total: totalEscalatorInstances,
+          },
           textureCount: 4, // Procedural DynamicTextures in MallSignage
         },
         applyEnvironmentSettings: (next) => environment.applyEnvironmentSettings(next),

@@ -85,7 +85,7 @@ const FLOOR_TEMPLATES: readonly FloorDefinitionTemplate[] = [
     targetMemoryBudgetMb: 96,
     implementationStatus: 'prototype-active',
     implementationNote:
-      'Preserved Phase 2.2 Entrance & Main Lobby prototype active at world origin; full wings and exterior facade scheduled for Phases R3–R4.',
+      'Legacy Phase 2.2/2.3 Entrance, Main Lobby, and +4.8m Upper Gallery prototype mounted at world origin (Y = 0.0m–9.6m); full wings and exterior facade scheduled for Phases R3–R4.',
   },
   {
     id: 'L2',
@@ -115,9 +115,9 @@ const FLOOR_TEMPLATES: readonly FloorDefinitionTemplate[] = [
     loadPriority: 1,
     maxConcurrentZoneChunks: 5,
     targetMemoryBudgetMb: 84,
-    implementationStatus: 'prototype-active',
+    implementationStatus: 'planned-architecture',
     implementationNote:
-      'Phase 2.3 representative upper-gallery prototype (4.8m provisional) remains active inside the lobby scene; full L2 Mega Mall plate scheduled for Phase R4.',
+      'R2 planned L2 datum sits at +6.2m (full L2 construction scheduled for Phase R4). Existing legacy Phase 2.3 upper gallery prototype remains at +4.8m inside chunk-l1-grand-arrival.',
   },
   {
     id: 'L3',

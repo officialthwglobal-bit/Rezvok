@@ -1,5 +1,6 @@
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
+import type { Light } from '@babylonjs/core/Lights/light';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
@@ -15,7 +16,7 @@ import { buildLobbyReception } from './LobbyReception.ts';
 import { buildMainLobby } from './MainLobby.ts';
 import { buildMallEntrance } from './MallEntrance.ts';
 import { buildMallSignage } from './MallSignage.ts';
-import { createMallMaterialPalette } from './materials.ts';
+import { createMallMaterialPalette, type MallMaterialPalette } from './materials.ts';
 
 export interface MallEnvironmentOptions {
   readonly fogStart?: number;
@@ -26,6 +27,8 @@ export interface MallEnvironmentOptions {
 export interface MallEnvironmentHandle {
   readonly sceneId: string;
   readonly root: TransformNode;
+  readonly lights: readonly Light[];
+  readonly materials: MallMaterialPalette;
   readonly meshCount: number;
   readonly materialCount: number;
   applyEnvironmentSettings: (options: MallEnvironmentOptions) => void;
@@ -129,6 +132,14 @@ export function buildMallLobbyEnvironment(
   northAtriumLight.range = 28;
   northAtriumLight.diffuse = new Color3(0.95, 0.97, 1.0);
 
+  const ownedLights: readonly Light[] = [
+    hemiLight,
+    sunKeyLight,
+    entranceLight,
+    receptionLight,
+    northAtriumLight,
+  ];
+
   // 2. Build modular architectural subsystems (Phase 2.2 + Phase 2.3)
   const entrance = buildMallEntrance(scene, materials, root);
   const lobby = buildMainLobby(scene, materials, root);
@@ -198,6 +209,11 @@ export function buildMallLobbyEnvironment(
     disposed = true;
     shadowGenerator?.dispose();
     shadowGenerator = null;
+    for (const light of ownedLights) {
+      if (!light.isDisposed()) {
+        light.dispose();
+      }
+    }
     signage.dispose();
     materials.dispose();
     root.dispose(false, false);
@@ -206,6 +222,8 @@ export function buildMallLobbyEnvironment(
   return {
     sceneId: MALL_LOBBY_SPEC.sceneId,
     root,
+    lights: ownedLights,
+    materials,
     meshCount,
     materialCount,
     applyEnvironmentSettings,
